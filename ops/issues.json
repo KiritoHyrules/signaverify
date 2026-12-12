@@ -1,0 +1,290 @@
+[
+  {
+    "id": "P00",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Bootstrap y revisión técnica",
+    "status": "in-progress",
+    "depends_on": [],
+    "files": "ops/, contracts/, docs/, seed, CI",
+     "scope": "Auditar EF/papers, semilla, stack, contratos, fixtures, CEDAR, permisos y presupuesto. Verificar el repositorio público KiritoHyrules/signaverify, main e Issues sin duplicados. Excluir material privado y distribuir referencias solo por canales autorizados. No ejecutar trabajo de los frentes.",
+    "acceptance": "Semilla tests; SHA remoto y acceso real; informe G0 con bloqueos. No implementar frentes ajenos. Verificar cuántas tarjetas pueden liberarse; Ready no implica gate remoto PASS si acceso no comprobado. G0 técnico y permisos/datos externos separados; prueba de auth/uso sin tokens; plan de recuperación. G0 técnico y permisos por persona separados; verificar procedimiento C08 y no repetir investigación general. Leer PRODUCT_BLUEPRINT y C09; validar UX01–UX09 y handoffs, registrar visión en reporte, sin implementar UI.",
+    "completion_requires": []
+  },
+  {
+    "id": "A01",
+    "owner": "I1",
+    "priority": "P0",
+    "title": "Auditoría CEDAR y manifest",
+    "status": "backlog",
+    "depends_on": [
+      "P00"
+    ],
+    "files": "src/engine.py, tests/test_engine*, docs/contrib/I1.md",
+    "scope": "Verificar origen/licencia, ZIP/carpeta, conteos, titular y etiquetas, dimensiones, hashes, calidad y duplicados. Sustituir test_seed_stubs_fail por test real de rechazo de ruta inválida.",
+    "acceptance": "audit_dataset retorna contrato C01; conteos reales vs esperados; incidencias aprobadas antes del split; no subir datos. Entregar manifest privado a I2 y estado de licencia. No exigir una fecha de captura inexistente; validar los datos de origen.",
+    "completion_requires": []
+  },
+  {
+    "id": "A02",
+    "owner": "I1",
+    "priority": "P0",
+    "title": "Preprocesamiento y descriptores",
+    "status": "backlog",
+    "depends_on": [
+      "P00"
+    ],
+    "files": "src/engine.py, tests/test_engine*",
+    "scope": "Implementar grises, mediana, Otsu, bbox, aspect/padding, SIFT ORB BRISK; casos sin keypoints.",
+    "acceptance": "Fixture blanco/color/gris, dimensions, dtype y caps; visualización autorizada de etapas; tests; no holdout.",
+    "completion_requires": []
+  },
+  {
+    "id": "A03",
+    "owner": "I1",
+    "priority": "P0",
+    "title": "Motor de similitud y tabla de consultas",
+    "status": "backlog",
+    "depends_on": [
+      "A02",
+      "P00"
+    ],
+    "files": "src/engine.py, tests/test_engine*",
+    "scope": "Implementar L2/Hamming crossCheck, fórmulas, cinco refs, cache, tabla de 12 features por consulta, SIFT vector descriptivo. Primer flujo con dos imágenes abstractas y cinco referencias de fixture antes del procesamiento completo. Puede iniciar matching con fixtures antes del split; no generar features reales hasta split aprobado.",
+    "acceptance": "Pruebas simetría/ausencia/idéntico, finitud, cardinalidad y split; benchmark train; G1 fixture, G2 features train/val.",
+    "completion_requires": [
+      "A01",
+      "C01"
+    ]
+  },
+  {
+    "id": "A04",
+    "owner": "I1",
+    "priority": "P0",
+    "title": "Modelo y scoring exportable",
+    "status": "backlog",
+    "depends_on": [
+      "A03"
+    ],
+    "files": "src/engine.py, tests/test_engine*, docs/contrib/I1.md",
+    "scope": "Baseline y LR con scaler train; exportar coef/escala JSON; paridad y scoring; función verify_claim; contribución notebook.",
+    "acceptance": "Convergencia, paridad 1e-8, no evidencia score 0, model_dict sin threshold; entregar train/val scores a I2; no test. C09: decision entero 0/1, 12 features y warning; paridad, ejemplo train autorizado para demo (si permiso), nunca holdout.",
+    "completion_requires": []
+  },
+  {
+    "id": "B01",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Vertical slice web y contrato de captura",
+    "status": "backlog",
+    "depends_on": [
+      "P00"
+    ],
+    "files": "src/web_app.py, web/, tests/test_web* , src/cli.py (serve)",
+    "scope": "Flask localhost, Canvas, registro, interfaz inicial; mock de resultados solo rotulado fixture; smoke con Drive Desktop. Puede iniciar con fixture de métricas y stub explícito; no declara inferencia real.",
+    "acceptance": "Navegador real; API fixture, validación bytes/campos; prueba sync o bloqueo explícito; sin datos sensibles. CLI sirve fixture local sin modelo real, sin ocultar estado pendiente. UX01/UX02/UX07: navegación, estados pendientes, carga/canvas, error y foco, responsive; no decisión ficticia.",
+    "completion_requires": []
+  },
+  {
+    "id": "B02",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Captura genuina/imitación y persistencia",
+    "status": "backlog",
+    "depends_on": [
+      "B01"
+    ],
+    "files": "src/web_app.py, web/, tests/test_web*",
+    "scope": "Ambas vistas; consentimiento; titular/actor/ref; PNG+sidecar+metadata; lock, recuperación, paths seguros.",
+    "acceptance": "Pruebas rechazo actor=owner en imitación, ref ajena, corrupto, traversal, no consentimiento, crash/rebuild; prueba local. UX03/UX04: contador genuinas n/5, persistencia y consentimiento; separar orígenes y confirmar solo estado local real.",
+    "completion_requires": []
+  },
+  {
+    "id": "B03",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Dashboard analítico conectado al contrato",
+    "status": "backlog",
+    "depends_on": [
+      "B01"
+    ],
+    "files": "web/, src/web_app.py, tests/test_web*",
+    "scope": "Render metrics/ROC/figuras desde results dir; fixture rotulado; estado pendiente/inválido.",
+    "acceptance": "Valores exactos del fixture, sin métricas inventadas; no recomputar; errores claros y layout responsive. UX06: matriz/ROC/B0-M1, denominadores y null, un run, estado pendiente/inválido; fixture marcado.",
+    "completion_requires": []
+  },
+  {
+    "id": "B04",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Integración web con modelo congelado",
+    "status": "backlog",
+    "depends_on": [
+      "B02",
+      "A04"
+    ],
+    "files": "src/web_app.py, web/, tests/test_web*, docs/contrib/I3.md, src/cli.py (opción --reference-catalog)",
+    "scope": "Integrar verify_claim con 5 referencias, validación modelo y configuración, mostrar score/umbral/decisión y advertencia experimental; dashboard run real. Iniciar con modelo validation/fixture rotulado y luego sustituir por freeze aprobado; no esperar notebook terminado. Si espera C03, ejecutar B05 con excepción registrada; recibir bundle C08 y referencias demo autorizadas.",
+    "acceptance": "Prueba paridad notebook/web, 422/503, demo autorizada; métricas iguales a run; no simular autenticidad. Validar coincidencia config/model/run y no usar fixtures como resultado real. UX05/UX07: C09 catálogo privado opcional, decision y scores exactos, threshold>1, baja evidencia, 422/503, misma ejecución C08; no exponer CEDAR en imitación.",
+    "completion_requires": [
+      "B03",
+      "C03"
+    ]
+  },
+  {
+    "id": "B05",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Evidencia Drive y demo",
+    "status": "backlog",
+    "depends_on": [
+      "B02"
+    ],
+    "files": "docs/contrib/I3.md, docs/DECISIONES.md vía PR",
+    "scope": "Comprobar subida/sync real y acceso docente, hash remoto; separar CEDAR (si permiso) de demo.",
+    "acceptance": "Prueba desde web/segunda cuenta autorizada, metadata y estructura; estado real; contingencia manual declarada; sin datos en Git. UX03: verificación de Drive independiente de escritura; demo preparada sin afirmar recolección académica.",
+    "completion_requires": []
+  },
+  {
+    "id": "C01",
+    "owner": "I2",
+    "priority": "P0",
+    "title": "Split, métricas y custodia",
+    "status": "backlog",
+    "depends_on": [
+      "P00"
+    ],
+    "files": "src/evaluation.py, tests/test_eval*, docs/contrib/I2.md (cambios contracts/ solo por acuerdo)",
+    "scope": "Implementar split y assertions, métricas, calibración; usar fixture hasta manifest A01. Congelar split tras A01. I2 recibe manifest y acceso autorizado a la misma copia CEDAR; mientras tanto tests fixture. Leer guía I2.",
+    "acceptance": "Unit tests matriz conocida, cero divisor, ROC continuo, threshold ties y disjunción; split real aprobado G2; no mirar test. Iniciar con fixtures; cierre real requiere A01. Validar hashes y disjunción; usar IDs con tipos consistentes al leer CSV.",
+    "completion_requires": [
+      "A01"
+    ]
+  },
+  {
+    "id": "C02",
+    "owner": "I2",
+    "priority": "P0",
+    "title": "Notebook Colab fases 1–3 y gate freeze",
+    "status": "backlog",
+    "depends_on": [
+      "P00"
+    ],
+    "files": "notebooks/, docs/COLAB_CRISP_MLQ.md",
+    "scope": "Preparar celdas, entorno, rutas, EDA y visuales, interpretación; integrar funciones I1 conforme disponibles; validación y freeze. Puede preparar el notebook sin que C01 esté cerrado; no mantener dos WIP salvo bloqueo externo explícito. Aplicar matriz Q y seis propiedades del paper. Seguir docs/GUIA_ANTIGRAVITY.md; preparar C02/D01 con excepción WIP si C01 espera A01.",
+    "acceptance": "Notebook runnable train/validation con A04, todos los textos con evidencia; test bloqueado hasta hash y aprobación. Iniciar esqueleto sin A04; cerrar tras train/validation real con A04. Ejecutar hasta fase 3, no Run All pre-freeze. Evidencia e interpretación por fase; no usar resultados de fixture como resultados reales.",
+    "completion_requires": [
+      "C01",
+      "A04"
+    ]
+  },
+  {
+    "id": "C03",
+    "owner": "I2",
+    "priority": "P0",
+    "title": "Freeze, holdout y evaluación final",
+    "status": "backlog",
+    "depends_on": [
+      "A04",
+      "C02"
+    ],
+    "files": "src/evaluation.py, notebooks/, .local/",
+    "scope": "Verificar model/config/split/source hashes, calibrar validation, aprobar freeze y ejecutar test; exportar métricas y resultados. Congelar fuente analítica y modelo desde validación; registrar test en ruta privada y exportar bundle de inferencia/metrics. Revisor I1 o I3 confirma freeze sin inspeccionar test. Aplicar C08: validar bundle completo y modo reproducción antes de test, sin reentrenar en Run All.",
+    "acceptance": "430 consultas esperadas si íntegro; números reales; ocho métricas, ROC, matriz, errores y limitaciones; no retuning. Pruebas negativas de hash alterado y freeze no aprobado; aprobación real y snapshot exacto. Entregar bundle C08 para U02/U05; validar catálogo demo de train si autorizado, no exponer test.",
+    "completion_requires": []
+  },
+  {
+    "id": "C04",
+    "owner": "I2",
+    "priority": "P0",
+    "title": "Colab completo y QA CRISP-ML(Q)",
+    "status": "backlog",
+    "depends_on": [
+      "C03"
+    ],
+    "files": "notebooks/, docs/COLAB_CRISP_MLQ.md, docs/contrib/I2.md",
+    "scope": "Completar fases 4–6, Run All CPU limpio en modo reproducción del freeze (no nueva optimización), interpretación y matriz Q. Integrar evidencias B04/B05 sin esperar para redactar. Run All con split y modelo congelados, OUT nuevo; si espera B04/B05, avanzar D02 con excepción WIP.",
+    "acceptance": "Notebook real con outputs autorizados y enlace docente; trazabilidad §3.1–3.6, criterios de negocio/ML/económicos, seis medidas de calidad, evidencia despliegue/monitoreo y limitaciones; pruebas no ejecutadas explícitas. C08: notebook revisado sin información privada; entregar archivo ejecutado fuera de Git. UX08: incorporar evidencia de paridad, run, despliegue/monitoreo y límites de Canvas.",
+    "completion_requires": [
+      "B04",
+      "B05"
+    ]
+  },
+  {
+    "id": "D01",
+    "owner": "I2",
+    "priority": "P0",
+    "title": "Borradores académicos paralelos",
+    "status": "backlog",
+    "depends_on": [
+      "P00"
+    ],
+    "files": "docs/contrib/, docs/ACADEMICO.md",
+    "scope": "I1 métodos y estado arte; I3 plataforma; I2 protocolo y plantilla LACCEI. Cada uno entrega su propio fragmento al cerrar su tarjeta, I2 consolida. I1 e I3 redactan sus contribuciones en archivos propios; I2 consolida sin editar archivos de otros durante sus tareas.",
+    "acceptance": "Citas verificadas, plantilla real o bloqueo, sin resultados inventados; ocho apartados previstos; cada contribución independiente. No esperar resultados para bosquejo, no inventar citas.",
+    "completion_requires": []
+  },
+  {
+    "id": "D02",
+    "owner": "I2",
+    "priority": "P0",
+    "title": "Paper y presentación final",
+    "status": "backlog",
+    "depends_on": [
+      "D01",
+      "C03"
+    ],
+    "files": "docs/contrib/, delivery/ (local)",
+    "scope": "I2 ensambla paper y presentación; I1 e I3 entregan contribuciones y revisan/ensayan. No esperar B04 para redactar; cerrar con evidencia real de B04.",
+    "acceptance": "Cifras coinciden con run, límites y desviación docente; presentación 8 apartados; archivos finales reales. UX08: guion y cifras coherentes con el producto y notebook, sin inventar cumplimiento.",
+    "completion_requires": [
+      "B04"
+    ]
+  },
+  {
+    "id": "R00",
+    "owner": "I3",
+    "priority": "P0",
+    "title": "Ensamblado y paquete candidato",
+    "status": "backlog",
+    "depends_on": [
+      "B04",
+      "B05"
+    ],
+    "completion_requires": [
+      "C04",
+      "D02"
+    ],
+    "files": "ops/, src/cli.py, README.md, requirements.txt, delivery/ (privado)",
+    "scope": "Preparar empaquetado desde SHA y run aprobados, CLI audit/serve y main generado; incluir recursos web, config, notebook, paper/slides y artefactos autorizados. Iniciar sin esperar textos finales; cierre tras C04/D02. No reentrenar. delivery/ privado, no en stage; build desde fragmentos sincronizados.",
+    "acceptance": "Prueba instalación limpia y main sin src, hash artefactos, README pasos reales, paquete sin secretos ni firmas, discrepancias académicas declaradas; entregar a R01. Verificar entrega sin src y sin depender del checkout; no subir archivos finales sin revisión. UX09: CLI y recursos, catálogo privado opcional por ruta externa; probar paquete limpio sin LLM."
+  },
+  {
+    "id": "R01",
+    "owner": "I1",
+    "priority": "P0",
+    "title": "Auditoría release independiente",
+    "status": "backlog",
+    "depends_on": [
+      "R00"
+    ],
+    "files": "ops/, docs/QA_RELEASE.md, delivery/ (local)",
+    "scope": "I1 coordina revisión independiente de release de I3 e I2; los tres validan sus entregables; auditar paquete desde extracción limpia y acceso, sin publicar datos.",
+    "acceptance": "Otro miembro reproduce; sin secretos/datos; reporte PASS/FAIL/BLOCKED/NOT RUN; release final solo con aprobación. Si I1 sin cuota, I1 humano ejecuta checklist manual; revisor alterno que no sea autor de cambio. Repetir UX01–UX09 y guion de demo, reportar estados reales y evidencia.",
+    "completion_requires": []
+  },
+  {
+    "id": "X01",
+    "owner": "I1",
+    "priority": "P1",
+    "title": "Análisis complementario de incertidumbre",
+    "status": "backlog",
+    "depends_on": [
+      "C03"
+    ],
+    "files": "docs/contrib/I1.md",
+    "scope": "Si sobra tiempo, bootstrap por titular de métricas congeladas, descriptivo sin retuning.",
+    "acceptance": "Semilla, método y limitaciones; no afecta umbrales ni prioridad P0.",
+    "completion_requires": []
+  }
+]
