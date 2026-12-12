@@ -1,0 +1,9 @@
+# Portable ranges; verified Windows/Python 3.12 resolution in constraints-windows-py312.txt.
+# Colab CPU uses its own runtime; validate and record its versions separately.
+numpy>=1.26,<3
+pandas>=2.2,<3
+opencv-python-headless>=4.10,<5
+scikit-learn>=1.5,<2
+matplotlib>=3.8,<4
+Flask>=3.1,<4
+# Tests use stdlib unittest. Notebook environment supplied by Colab.
