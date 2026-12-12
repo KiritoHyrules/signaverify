@@ -44,7 +44,7 @@ MANIFEST_SHA256.txt
 # Publish only individually reviewed aggregate files if explicitly permitted.
 # No raw signatures, metadata or holdout predictions in Git.
 
-# B01 UI asset and reviewed screenshots with synthetic geometric shapes only.
+# UI asset and reviewed screenshots with synthetic geometric shapes only.
 !/web/static/mark.svg
 !/docs/contrib/b01/b01-inicio-1280.png
 !/docs/contrib/b01/b01-verificar-1280.png
@@ -52,6 +52,8 @@ MANIFEST_SHA256.txt
 !/docs/contrib/b01/b01-registrar-1280.png
 !/docs/contrib/b01/b01-imitacion-1280.png
 !/docs/contrib/b01/b01-resultados-1280.png
+!/docs/contrib/b02/b02-registrar-1280.png
+!/docs/contrib/b02/b02-imitacion-360.png
 
 # Entregables ejecutados y material de distribución: revisión privada antes de compartir.
 delivery/

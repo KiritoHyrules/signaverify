@@ -10,14 +10,18 @@ def cli_main(argv=None):
     audit = sub.add_parser("audit", help="auditoría CEDAR (A01 pendiente)")
     audit.add_argument("--dataset-root", required=True, type=Path)
     audit.add_argument("--out", required=True, type=Path)
-    serve = sub.add_parser("serve", help="web local en modo fixture, sin inferencia")
-    serve.add_argument("--capture-root", required=True, type=Path, help="ruta reservada; el fixture no escribe")
+    serve = sub.add_parser("serve", help="capturas experimentales locales y verificación sin inferencia")
+    serve.add_argument("--capture-root", required=True, type=Path, help="directorio privado para Proyecto_Firmas")
     serve.add_argument("--model", required=True, type=Path, help="ruta reservada; el fixture no lee el modelo")
     serve.add_argument("--results", required=True, type=Path, help="ruta reservada; el fixture no lee métricas")
     args = parser.parse_args(argv)
     with args.config.open(encoding="utf-8") as f:
         config = json.load(f)
     if args.command == "serve":
+        import logging
+
+        # Do not print aliases or reference IDs from local API request URLs.
+        logging.getLogger("werkzeug").setLevel(logging.WARNING)
         app = create_app(config, args.capture_root, args.model, args.results)
         app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
         return 0
