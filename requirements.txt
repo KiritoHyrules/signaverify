@@ -6,4 +6,6 @@ opencv-python-headless>=4.10,<5
 scikit-learn>=1.5,<2
 matplotlib>=3.8,<4
 Flask>=3.1,<4
+# Direct web dependency: bounded PNG/JPEG decoding; already pinned in Windows constraints.
+pillow>=10,<14
 # Tests use stdlib unittest. Notebook environment supplied by Colab.
