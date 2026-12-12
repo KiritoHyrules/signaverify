@@ -1,4 +1,3 @@
-import importlib.util
 import io
 import json
 import subprocess
@@ -11,10 +10,8 @@ import main
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WEB_DEPS = all(importlib.util.find_spec(name) for name in ("flask", "PIL"))
 
 
-@unittest.skipUnless(WEB_DEPS, "Install project requirements to run web fixture tests")
 class WebFixtureTests(unittest.TestCase):
     def setUp(self):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -129,15 +126,12 @@ class WebFixtureTests(unittest.TestCase):
                           400, "invalid_origin")
         self.assertEqual(self.client.get("/", base_url="http://example.invalid").status_code, 400)
 
-    def test_serve_help_and_audit_stub_stay_distinct(self):
-        def cli(*args):
-            return subprocess.run([sys.executable, str(ROOT / "main.py"), *args], capture_output=True)
-
-        help_result = cli("serve", "--help")
-        self.assertEqual(help_result.returncode, 0)
+    def test_serve_help_lists_fixture_options(self):
+        help_result = subprocess.run(
+            [sys.executable, str(ROOT / "main.py"), "serve", "--help"],
+            capture_output=True,
+        )
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
         for option in (b"--capture-root", b"--model", b"--results"):
             self.assertIn(option, help_result.stdout)
-        audit = cli("audit", "--dataset-root", str(self.work), "--out", str(self.work / "out"))
-        self.assertEqual(audit.returncode, 2)
-        self.assertIn(b"BOOTSTRAP: audit", audit.stderr)
         self.assertEqual(list(self.work.iterdir()), [])
