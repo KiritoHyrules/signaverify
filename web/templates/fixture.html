@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · SignaVerify</title>
+  <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='fixture.css') }}">
+  {% if active in ('verify', 'capture') %}
+  <script src="{{ url_for('static', filename='fixture.js') }}" defer></script>
+  {% endif %}
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <div class="shell masthead">
+      <a class="brand" href="{{ url_for('home') }}"><span aria-hidden="true">SV</span> SignaVerify</a>
+      <nav aria-label="Navegación principal">
+        {% for key, path, name in pages %}
+        <a href="{{ path }}"{% if key == active %} aria-current="page"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+  <main id="contenido" class="shell" tabindex="-1">
+    <aside class="notice" aria-label="Estado del prototipo">
+      <strong>Modo fixture</strong> · Solo datos de prueba. Sin inferencia real ni guardado de imágenes.
+    </aside>
+    {% if active == 'home' %}
+    <section class="hero">
+      <p class="eyebrow">Prototipo experimental · verificación 1:1</p>
+      <h1>Verificación visual de firmas manuscritas</h1>
+      <p>Explora el flujo local: declara un titular, aporta una imagen candidata y comprueba si la entrada es válida.</p>
+      <div class="actions">
+        <a class="primary" href="{{ url_for('verify') }}">Comenzar verificación</a>
+        <a class="secondary" href="{{ url_for('dashboard') }}">Consultar resultados</a>
+      </div>
+    </section>
+    <section aria-labelledby="availability">
+      <h2 id="availability">Disponibilidad</h2>
+      <dl class="tiles">
+        <div><dt>Modelo</dt><dd>Pendiente de integración</dd></div>
+        <div><dt>Referencias</dt><dd>Solo titulares de prueba</dd></div>
+        <div><dt>Captura y Drive</dt><dd>Guardado no habilitado; sincronización no verificada</dd></div>
+      </dl>
+    </section>
+    <section class="panel">
+      <h2>Cómo funciona</h2>
+      <ol class="steps">
+        <li>Declara un titular.</li><li>Aporta una candidata.</li>
+        <li>Compara con referencias cuando el modelo esté disponible.</li>
+        <li>Interpreta la evidencia experimental.</li>
+      </ol>
+      <div class="actions">
+        <a href="{{ url_for('capture') }}">Registrar firma</a>
+        <a href="{{ url_for('imitate') }}">Captura experimental de imitación</a>
+      </div>
+    </section>
+    {% elif active in ('verify', 'capture') %}
+    {% set verify = active == 'verify' %}
+    <h1>{{ 'Verificar una firma' if verify else 'Registrar una firma experimental' }}</h1>
+    <p>{{ 'El modelo está pendiente. Puedes ensayar el flujo de entrada sin recibir una decisión.' if verify else 'Ensaya la entrada de una referencia genuina. La imagen no se guarda ni se sincroniza.' }}</p>
+    <form class="panel workflow" id="fixture-form"
+          action="{{ url_for('verify_fixture' if verify else 'capture_fixture') }}" method="post"
+          enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}">
+      <fieldset id="interaction">
+        <legend class="eyebrow">Formulario de prueba</legend>
+        {% if verify %}
+        <label for="owner">1. Titular declarado</label>
+        <select id="owner" name="owner_id" aria-describedby="reference-state">
+          <option value="fixture-demo">Demo · {{ required_refs }} referencias</option>
+          <option value="fixture-empty">Demo · sin referencias</option>
+        </select>
+        <p id="reference-state" role="status" data-required="{{ required_refs }}">{{ required_refs }}/{{ required_refs }} referencias de fixture; no son imágenes reales.</p>
+        <h2>2. Firma candidata</h2>
+        <p id="image-note">Sube un PNG/JPG (hasta 4 MiB) o dibuja un trazo sintético. No uses firmas reales.</p>
+        <div class="actions" id="source-picker" hidden>
+          <button type="button" id="use-file" aria-pressed="true">Subir imagen</button>
+          <button type="button" id="use-canvas" aria-pressed="false">Dibujar</button>
+        </div>
+        <div id="file-source">
+          <label for="image">Archivo de imagen</label>
+          <input name="image" type="file" id="image" accept="image/png,image/jpeg"
+                 aria-describedby="image-note feedback">
+          <img id="preview" alt="Vista previa de la imagen candidata" hidden>
+        </div>
+        {% else %}
+        <label for="owner">1. Alias de prueba</label>
+        <input id="owner" name="owner_id" value="demo-01" required maxlength="32"
+               pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" spellcheck="false" autocomplete="off"
+               aria-describedby="alias-note feedback">
+        <p id="alias-note">Usa letras, números, guion o guion bajo. No ingreses nombres ni códigos reales.</p>
+        <input name="type" type="hidden" value="Genuina">
+        <label class="consent"><input name="consent" type="checkbox" value="true" required> Acepto usar un trazo sintético en esta prueba local.</label>
+        <h2>2. Trazo de prueba</h2>
+        {% endif %}
+        <div id="canvas-source"{% if verify %} hidden{% endif %}>
+          <p id="draw-note">Dibuja con el ratón, el lápiz o el dedo. {% if verify %}Para usar solo teclado, elige Subir imagen.{% endif %}</p>
+          <canvas id="drawing" width="640" height="256" aria-label="Lienzo de dibujo" aria-describedby="draw-note feedback">Lienzo no disponible en este navegador.</canvas>
+        </div>
+        <div class="actions">
+          <button type="button" id="clear" disabled>{{ 'Limpiar candidata' if verify else 'Limpiar trazo' }}</button>
+          <button type="submit" class="primary" id="submit" disabled>{{ 'Validar candidata de prueba' if verify else 'Validar captura de prueba' }}</button>
+        </div>
+      </fieldset>
+      <p id="progress" role="status">Completa los campos y aporta un trazo para continuar.</p>
+      <div id="feedback" role="alert" tabindex="-1"></div>
+      <noscript>Activa JavaScript para previsualizar, dibujar y validar la imagen.</noscript>
+    </form>
+    <p><a href="{{ url_for('capture' if verify else 'verify') }}">{{ 'Ir a Registrar' if verify else 'Ir a Verificar' }}</a></p>
+    {% elif active == 'imitate' %}
+    <h1>Captura experimental de imitación</h1>
+    <section class="panel">
+      <h2>Captura pendiente</h2>
+      <p>Esta vista no ofrece firmas de referencia ni guarda imitaciones. El flujo futuro requiere consentimiento y una referencia autorizada.</p>
+      <a href="{{ url_for('capture') }}">Ir a Registrar</a>
+    </section>
+    {% else %}
+    <h1>Resultados del experimento</h1>
+    <section class="panel">
+      <h2>Resultados pendientes</h2>
+      <p><strong>Datos de prueba, no resultados científicos.</strong> No hay un conjunto aprobado de resultados para mostrar.</p>
+      <p>Cuando esté disponible, esta vista distinguirá la similitud base del modelo evaluado y explicará las métricas y sus límites.</p>
+      <h3>Metodología</h3>
+      <p>El experimento usa CEDAR con separación por titular y referencias genuinas independientes de las candidatas. Los trazos de prueba no forman parte de esa evaluación.</p>
+    </section>
+    {% endif %}
+  </main>
+  <footer><div class="shell">SignaVerify · v0.1 fixture · Prototipo experimental, no acredita autenticidad legal.</div></footer>
+</body>
+</html>
