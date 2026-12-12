@@ -13,9 +13,4 @@ class SeedTests(unittest.TestCase):
         f=json.loads((ROOT/'tests/fixtures/metrics_example.json').read_text(encoding='utf-8'))
         m=f['models']['baseline'];tp,tn,fp,fn=(m[k] for k in ['tp','tn','fp','fn'])
         self.assertEqual(tp+tn+fp+fn,m['n']);self.assertAlmostEqual(m['far'],fp/(fp+tn));self.assertAlmostEqual(m['frr'],fn/(fn+tp));self.assertAlmostEqual(m['f1'],2*tp/(2*tp+fp+fn));self.assertAlmostEqual(m['accuracy'],(tp+tn)/m['n']);self.assertAlmostEqual(m['precision'],tp/(tp+fp));self.assertAlmostEqual(m['recall'],tp/(tp+fn))
-    def test_seed_stubs_fail(self):
-        sys.path.insert(0,str(ROOT))
-        import main
-        # Remove/replace this test when A01 is implemented; do not require stubs at release.
-        with self.assertRaises(NotImplementedError):main.audit_dataset('not_a_dataset',{})
 if __name__=='__main__': unittest.main()
