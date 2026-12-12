@@ -1,0 +1,22 @@
+name: Seed checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: seed-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python ops/check_seed.py
+      - run: python ops/build_main.py --check
+      - run: python -m unittest discover -s tests -v
