@@ -29,3 +29,5 @@ D09: cinco pantallas existentes como flujo unificado, Verificar principal, dashb
 ## B05 · Aplicación de D02 a la demostración
 
 Si Drive Desktop no está disponible, se mantiene el guardado local y se aplica la contingencia prevista: subida manual de una instantánea sintética por una cuenta autorizada, comprobación web y comparación de hashes tras una descarga independiente. No se introduce una API ni se cambia C05/C09. V04 requiere evidencia separada de existencia remota, integridad y acceso docente; el estado operativo se registra únicamente en [B05 #10](https://github.com/KiritoHyrules/signaverify/issues/10).
+
+La contingencia se comprobó para la muestra sintética: la persona operadora confirmó la subida y la descarga desde Drive web; la copia descargada coincidió en estructura y en los cinco SHA-256. Esto acredita la transferencia manual de la muestra, no sincronización automática ni acceso docente.
