@@ -1,0 +1,33 @@
+{
+  "stage": "validation_demo",
+  "partition": "train",
+  "source_commit": "d27934204d3717f7c80c07d0ae09d77bd2fae922",
+  "owner_id": "CEDAR:001",
+  "query": {
+    "id_firma": "1561",
+    "path": "images/candidate.png",
+    "sha256": "c8ab1e382dea8cca088822ba0eaad3a056f5b0372f725eb619c503f3487f7a1a"
+  },
+  "result": {
+    "baseline_score": 0.24824255684286886,
+    "model_score": 0.9049163181368519,
+    "threshold": 0.3339021862762233,
+    "decision": 1,
+    "features": {
+      "sift_coverage": 0.3377777777777778,
+      "sift_distance": 0.18830208819672892,
+      "sift_similarity": 0.2628685135929295,
+      "sift_available": 1.0,
+      "orb_coverage": 0.3036876355748373,
+      "orb_distance": 0.171875,
+      "orb_similarity": 0.2503280839895013,
+      "orb_available": 1.0,
+      "brisk_coverage": 0.2654320987654321,
+      "brisk_distance": 0.138671875,
+      "brisk_similarity": 0.23153107294617564,
+      "brisk_available": 1.0
+    },
+    "quality_warning": null
+  },
+  "absolute_tolerance": 1e-08
+}
