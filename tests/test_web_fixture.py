@@ -54,13 +54,13 @@ class WebFixtureTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 200)
                 html = result.get_data(as_text=True)
                 self.assertIn('lang="es"', html)
-                self.assertIn("Modo fixture", html)
+                self.assertIn("Resultados pendientes" if route == "/dashboard" else "Modo fixture", html)
                 self.assertIn('aria-current="page"', html)
                 for link in routes:
                     self.assertIn(f'href="{link}"', html)
                 self.assertIn("default-src 'none'", result.headers["Content-Security-Policy"])
         self.assertIn("Comenzar verificación", self.client.get("/").get_data(as_text=True))
-        self.assertIn("Datos de prueba, no resultados científicos", self.client.get("/dashboard").get_data(as_text=True))
+        self.assertIn("Resultados pendientes", self.client.get("/dashboard").get_data(as_text=True))
 
     def test_verify_accepts_png_jpeg_without_emitting_a_decision_or_persisting(self):
         for fmt in ("PNG", "JPEG"):

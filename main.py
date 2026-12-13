@@ -40,6 +40,7 @@ import stat
 import struct
 import tempfile
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -300,7 +301,192 @@ class _WebCaptureStore:
             return capture_id
 
 
-def create_app(config, capture_root, model_path, results_dir, *, reference_catalog=None):
+def _web_results_artifact(root, name):
+    path = root / name
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 2_000_000:
+        raise ValueError("Invalid artifact")
+    with path.open("rb") as stream:
+        payload = stream.read(2_000_001)
+    if len(payload) > 2_000_000:
+        raise ValueError("Invalid artifact size")
+    return payload
+
+
+def _web_results_json(payload):
+    def invalid_constant(_):
+        raise ValueError("Nonfinite JSON number")
+
+    data = json.loads(payload, parse_float=Decimal, parse_constant=invalid_constant)
+    if not isinstance(data, dict):
+        raise ValueError("Expected JSON object")
+    return data
+
+
+def _web_results_number(value, *, rate=False, nullable=False):
+    if value is None and nullable:
+        return None
+    if type(value) not in {int, Decimal}:
+        raise ValueError("Expected a finite exported number")
+    decimal = Decimal(value)
+    if not decimal.is_finite() or decimal.adjusted() > 308 or (rate and not 0 <= decimal <= 1):
+        raise ValueError("Invalid exported number")
+    return decimal
+
+
+def _web_results_models(metrics):
+    models = metrics["models"]
+    if not isinstance(models, dict) or set(models) != {"baseline", "logistic"}:
+        raise ValueError("Expected B0 and M1")
+    labels = {"baseline": ("B0", "Línea base de similitud"), "logistic": ("M1", "Regresión logística")}
+    counts = ("n", "tn", "fp", "fn", "tp")
+    groups = (
+        ("accuracy", "Accuracy"), ("precision", "Precision"), ("recall", "Recall"),
+        ("f1", "F1"), ("far", "FAR"), ("frr", "FRR"),
+    )
+    series = {}
+    class_sizes = None
+    for key, (label, title) in labels.items():
+        source = models[key]
+        if not isinstance(source, dict) or any(type(source[k]) is not int or not 0 <= source[k] <= 10**9 for k in counts):
+            raise ValueError("Invalid confusion counts")
+        n, tn, fp, fn, tp = (source[k] for k in counts)
+        if n != tn + fp + fn + tp or n == 0:
+            raise ValueError("Invalid evaluation size")
+        sizes = (tn + fp, fn + tp)
+        if class_sizes is not None and class_sizes != sizes:
+            raise ValueError("Models must share the evaluation population")
+        class_sizes = sizes
+        threshold = _web_results_number(source["threshold"])
+        if threshold <= 0:
+            raise ValueError("Invalid threshold")
+        fractions = ((tn + tp, n), (tp, tp + fp), (tp, fn + tp),
+                     (2 * tp, 2 * tp + fp + fn), (fp, tn + fp), (fn, fn + tp))
+        values = {}
+        for (name, _), (num, den) in zip(groups, fractions, strict=True):
+            ratio = _web_results_number(source[name], rate=True, nullable=True)
+            if den == 0 and ratio is not None:
+                raise ValueError("Undefined metric must be null")
+            values[name] = dict(
+                exact=ratio, display=None if ratio is None else f"{ratio * 100:.2f}".replace(".", ","),
+                width=None if ratio is None else f"{ratio * 100:.2f}", numerator=num, denominator=den,
+            )
+        series[key] = dict(
+            label=label, title=title, n=n, matrix=((tn, fp), (fn, tp)), threshold=threshold,
+            auc=_web_results_number(source["roc_auc"], rate=True, nullable=True), values=values,
+        )
+    return series, groups, class_sizes
+
+
+def _web_results_roc(payload):
+    reader = csv.reader(io.StringIO(payload.decode("utf-8-sig"), newline=""), strict=True)
+    if next(reader, None) != ["fpr", "tpr", "threshold"]:
+        raise ValueError("Invalid ROC header")
+    rows = []
+    for index, row in enumerate(reader):
+        if index >= 10_000 or len(row) != 3:
+            raise ValueError("Invalid ROC row")
+        x = _web_results_number(Decimal(row[0]), rate=True)
+        y = _web_results_number(Decimal(row[1]), rate=True)
+        threshold = _web_results_number(Decimal(row[2]), rate=True) if row[2] or index else None
+        if rows and (x < rows[-1][0] or y < rows[-1][1]):
+            raise ValueError("Nonmonotonic ROC ordering")
+        rows.append((x, y, threshold))
+    if rows and (rows[0][:2] != (0, 0) or rows[-1][:2] != (1, 1)):
+        raise ValueError("Invalid ROC endpoints")
+    # SVG coordinates only; consume the ROC points and AUC supplied by I2.
+    points = " ".join(f"{48 + x * 400:.3f},{230 - y * 200:.3f}" for x, y, _ in rows)
+    return rows, points
+
+
+def _web_results_model_shape(model):
+    expected = [f"{detector}_{component}" for detector in ("sift", "orb", "brisk")
+                for component in ("coverage", "distance", "similarity", "available")]
+    if model["feature_names"] != expected or not isinstance(model["training_manifest_sha256"], str) or not re.fullmatch(
+        r"[a-f0-9]{64}", model["training_manifest_sha256"]
+    ):
+        raise ValueError("Invalid C04 model metadata")
+    for field in ("scaler_mean", "scaler_scale", "coef"):
+        values = model[field]
+        if not isinstance(values, list) or len(values) != len(expected):
+            raise ValueError("Invalid C04 model vector")
+        numeric = [_web_results_number(value) for value in values]
+        if field == "scaler_scale" and any(value <= 0 for value in numeric):
+            raise ValueError("Invalid C04 model scale")
+    _web_results_number(model["intercept"])
+
+
+def _web_dashboard(results_dir, approval):
+    pending = dict(state="pending", message="Configura un directorio con los artefactos agregados de un solo run.")
+    invalid = dict(state="invalid", message="No se muestran cifras: verifica el formato y la correspondencia del bundle.")
+    names = ("metrics.json", "model.json", "roc_baseline.csv", "roc_model.csv")
+    try:
+        root = Path(results_dir)
+        if root.is_symlink() or root.is_junction() or (root.exists() and not root.is_dir()):
+            return invalid
+        data = {"metrics.json": _web_results_artifact(root, "metrics.json")}
+        metrics = _web_results_json(data["metrics.json"])
+        if metrics["schema_version"] != "1.0":
+            return invalid
+        series, groups, sizes = _web_results_models(metrics)
+        identity = (metrics["run_id"], metrics["dataset"], metrics["partition"])
+        result = dict(run_id=identity[0], dataset=identity[1], partition=identity[2],
+                      series=series, groups=groups, sizes=sizes)
+        if identity == ("FIXTURE_NOT_REAL", "SYNTHETIC_FIXTURE", "fixture"):
+            # The versioned fixture has no scores, ROC or scientific approval.
+            if approval is not None or any((root / name).exists() or (root / name).is_symlink()
+                                           for name in (*names[1:], "run_manifest.json")):
+                return invalid
+            if any(model["auc"] is not None for model in series.values()):
+                return invalid
+            return result | dict(state="fixture")
+        if identity[1:] != ("CEDAR", "test") or not isinstance(identity[0], str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", identity[0]
+        ):
+            return invalid
+        manifest_bytes = _web_results_artifact(root, "run_manifest.json")
+        manifest = _web_results_json(manifest_bytes)
+        model_fields = {"config_sha256": 64, "split_sha256": 64, "source_commit": 40}
+        for key, width in model_fields.items():
+            if not isinstance(manifest[key], str) or not re.fullmatch(f"[a-f0-9]{{{width}}}", manifest[key]):
+                return invalid
+        if any(manifest[field] != metrics[field] for field in
+               ("schema_version", "run_id", "dataset", "partition", "split_sha256")):
+            return invalid
+        digests = manifest["artifact_sha256"]
+        if not isinstance(digests, dict) or set(digests) != set(names):
+            return invalid
+        for name in names:
+            if name not in data:
+                data[name] = _web_results_artifact(root, name)
+            if hashlib.sha256(data[name]).hexdigest() != digests[name]:
+                return invalid
+        model = _web_results_json(data["model.json"])
+        _web_results_model_shape(model)
+        if any(model[key] != manifest[key] for key in (*model_fields, "schema_version")):
+            return invalid
+        for key, threshold, roc in (("baseline", "baseline_threshold", "roc_baseline.csv"),
+                                     ("logistic", "threshold", "roc_model.csv")):
+            entry = series[key]
+            if _web_results_number(model[threshold]) != entry["threshold"]:
+                return invalid
+            entry["roc"], entry["points"] = _web_results_roc(data[roc])
+            if bool(entry["roc"]) != (entry["auc"] is not None):
+                return invalid
+        digest = hashlib.sha256(manifest_bytes).hexdigest()
+        if approval is None:
+            return pending | dict(message="El bundle es consistente. Falta vincular el manifiesto confirmado por I2.")
+        if approval != digest:
+            return invalid | dict(message="El manifiesto no coincide con el run confirmado. No se muestran cifras.")
+        return result | dict(state="approved", manifest=manifest, manifest_sha256=digest)
+    except FileNotFoundError:
+        return pending
+    except (OSError, KeyError, ValueError, TypeError, InvalidOperation, csv.Error, RecursionError):
+        return invalid
+
+
+def create_app(config, capture_root, model_path, results_dir, *, reference_catalog=None,
+               approved_results_manifest_sha256=None):
     from flask import Flask, Response, jsonify, render_template, request
     from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -325,8 +511,9 @@ def create_app(config, capture_root, model_path, results_dir, *, reference_catal
     fixture_owners = {"fixture-demo": required_refs, "fixture-empty": 0}
 
     def page(active, title):
+        dashboard = _web_dashboard(results_dir, approved_results_manifest_sha256) if active == "dashboard" else None
         return render_template("fixture.html", active=active, title=title, pages=pages,
-                               required_refs=required_refs, max_bytes=max_bytes)
+                               required_refs=required_refs, max_bytes=max_bytes, dashboard=dashboard)
 
     for active, path, title in pages:
         app.add_url_rule(path, active, lambda active=active, title=title: page(active, title))
@@ -470,7 +657,9 @@ def cli_main(argv=None):
     serve = sub.add_parser("serve", help="capturas experimentales locales y verificación sin inferencia")
     serve.add_argument("--capture-root", required=True, type=Path, help="directorio privado para Proyecto_Firmas")
     serve.add_argument("--model", required=True, type=Path, help="ruta reservada; el fixture no lee el modelo")
-    serve.add_argument("--results", required=True, type=Path, help="ruta reservada; el fixture no lee métricas")
+    serve.add_argument("--results", required=True, type=Path, help="directorio de artefactos agregados de un solo run")
+    serve.add_argument("--approved-results-manifest-sha256",
+                       help="SHA-256 del manifiesto confirmado por I2; no necesario para el fixture")
     args = parser.parse_args(argv)
     with args.config.open(encoding="utf-8") as f:
         config = json.load(f)
@@ -479,7 +668,8 @@ def cli_main(argv=None):
 
         # Do not print aliases or reference IDs from local API request URLs.
         logging.getLogger("werkzeug").setLevel(logging.WARNING)
-        app = create_app(config, args.capture_root, args.model, args.results)
+        app = create_app(config, args.capture_root, args.model, args.results,
+                         approved_results_manifest_sha256=args.approved_results_manifest_sha256)
         app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
         return 0
     parser.exit(2, f"BOOTSTRAP: {args.command} todavía no implementado. Consulta Kanban.\n")

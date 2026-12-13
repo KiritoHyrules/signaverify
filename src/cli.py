@@ -13,7 +13,9 @@ def cli_main(argv=None):
     serve = sub.add_parser("serve", help="capturas experimentales locales y verificación sin inferencia")
     serve.add_argument("--capture-root", required=True, type=Path, help="directorio privado para Proyecto_Firmas")
     serve.add_argument("--model", required=True, type=Path, help="ruta reservada; el fixture no lee el modelo")
-    serve.add_argument("--results", required=True, type=Path, help="ruta reservada; el fixture no lee métricas")
+    serve.add_argument("--results", required=True, type=Path, help="directorio de artefactos agregados de un solo run")
+    serve.add_argument("--approved-results-manifest-sha256",
+                       help="SHA-256 del manifiesto confirmado por I2; no necesario para el fixture")
     args = parser.parse_args(argv)
     with args.config.open(encoding="utf-8") as f:
         config = json.load(f)
@@ -22,7 +24,8 @@ def cli_main(argv=None):
 
         # Do not print aliases or reference IDs from local API request URLs.
         logging.getLogger("werkzeug").setLevel(logging.WARNING)
-        app = create_app(config, args.capture_root, args.model, args.results)
+        app = create_app(config, args.capture_root, args.model, args.results,
+                         approved_results_manifest_sha256=args.approved_results_manifest_sha256)
         app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
         return 0
     parser.exit(2, f"BOOTSTRAP: {args.command} todavía no implementado. Consulta Kanban.\n")
