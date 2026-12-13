@@ -77,15 +77,18 @@ class WebFixtureTests(unittest.TestCase):
                           422, "insufficient_references")
         self.assert_error(self.post("verify", owner, self.image()), 503, "model_unavailable")
 
-    def test_capture_validates_contract_without_fake_local_or_cloud_success(self):
+    def test_capture_validates_contract_without_fake_cloud_success(self):
         fields = {"owner_id": "demo-01", "actor_id": "demo-01", "type": "Genuina", "consent": "true"}
         for change in ({"consent": "false"}, {"actor_id": "other"}, {"owner_id": "../demo"},
                        {"type": "Falsa"}, {"owner_name": "<script>"}, {"owner_id": "CEDAR:001"}):
             with self.subTest(change=change):
                 self.assert_error(self.post("captures", fields | change, self.image()), 400, "invalid_fields")
         self.assert_error(self.post("captures", fields, self.image("JPEG")), 422, "invalid_image")
-        self.assert_error(self.post("captures", fields, self.image()), 503, "capture_pending")
         self.assertEqual(list(self.work.iterdir()), [])
+        captured = self.post("captures", fields, self.image())
+        self.assertEqual(captured.status_code, 201)
+        self.assertTrue(captured.json["local_saved"])
+        self.assertEqual(captured.json["cloud_status"], "local_only")
 
     def test_limits_apply_to_multipart_bytes_file_bytes_and_pixels(self):
         fields = {"owner_id": "fixture-demo"}

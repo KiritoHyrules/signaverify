@@ -6,6 +6,11 @@ const owner = document.querySelector("#owner");
 const referenceState = document.querySelector("#reference-state");
 const file = document.querySelector("#image");
 const preview = document.querySelector("#preview");
+const actor = document.querySelector("#actor");
+const reference = document.querySelector("#reference");
+const refsStatus = document.querySelector("#capture-references");
+const referencePicture = document.querySelector("#reference-picture");
+const saved = document.querySelector("#saved");
 const canvas = document.querySelector("#drawing");
 const pen = canvas.getContext("2d");
 const clear = document.querySelector("#clear");
@@ -20,6 +25,7 @@ let pointer = null;
 let lastPoint = null;
 let ink = false;
 let busy = false;
+let catalogueRevision = 0;
 
 function dismissError() {
   feedback.textContent = "";
@@ -33,9 +39,10 @@ function showError(message, imageInvalid = false) {
 }
 
 function update() {
-  const refsMissing = referenceState && owner.value !== "fixture-demo";
+  const refsMissing = (referenceState && owner.value !== "fixture-demo") || (reference && !reference.value);
+  const sameActor = actor && actor.value.toLowerCase() === owner.value.toLowerCase();
   const hasCandidate = mode === "file" ? Boolean(candidate) : ink;
-  submit.disabled = busy || !hasCandidate || refsMissing || !form.checkValidity();
+  submit.disabled = busy || !hasCandidate || refsMissing || sameActor || !form.checkValidity();
   clear.disabled = busy || (!hasCandidate && !file?.value);
   const required = referenceState?.dataset.required;
   if (referenceState) {
@@ -43,9 +50,50 @@ function update() {
       ? `0/${required} referencias de fixture. Elige el titular de prueba completo para validar.`
       : `${required}/${required} referencias de fixture; no son imágenes reales.`;
   }
-  progress.textContent = busy ? "Validando imagen…" : submit.disabled
+  progress.textContent = busy ? (file ? "Validando imagen…" : "Guardando captura…") : submit.disabled
     ? "Completa los campos y aporta un trazo para continuar."
-    : "Imagen lista para validar.";
+    : (file ? "Imagen lista para validar." : "Trazo listo para guardar.");
+}
+
+function showReference() {
+  if (!reference) return;
+  referencePicture.hidden = true;
+  referencePicture.removeAttribute("src");
+  if (reference.value) {
+    referencePicture.src = `${form.dataset.referencesUrl}/${encodeURIComponent(reference.value)}`;
+    referencePicture.hidden = false;
+  }
+}
+
+function clearReferences() {
+  ++catalogueRevision;
+  if (reference) reference.replaceChildren(new Option("Selecciona una referencia", ""));
+  showReference();
+  refsStatus.textContent = "Consulta las referencias experimentales del alias indicado.";
+}
+
+async function loadReferences() {
+  clearReferences();
+  const revision = catalogueRevision;
+  if (!owner.value || !owner.validity.valid) return;
+  refsStatus.textContent = "Consultando referencias locales…";
+  const endpoint = new URL(form.dataset.referencesUrl, location.href);
+  endpoint.searchParams.set("owner_id", owner.value);
+  try {
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
+    const data = await response.json();
+    if (revision !== catalogueRevision) return;
+    if (!response.ok || !Array.isArray(data.references)) throw new Error("References unavailable");
+    const ids = data.references;
+    refsStatus.textContent = `${ids.length}/${form.dataset.requiredRefs} referencias genuinas guardadas.`;
+    if (reference) {
+      if (!ids.length) refsStatus.textContent += " Registra una referencia consentida antes de imitar.";
+      for (const [index, id] of ids.entries()) reference.add(new Option(`Referencia ${index + 1}`, id));
+    }
+  } catch {
+    if (revision === catalogueRevision) refsStatus.textContent = "No se pudieron consultar las referencias locales. Puedes reintentar.";
+  }
+  update();
 }
 
 function resetPreview() {
@@ -79,6 +127,7 @@ function point(event) {
 canvas.addEventListener("pointerdown", event => {
   if (busy || pointer !== null || event.button !== 0) return;
   dismissError();
+  if (saved) saved.hidden = true;
   pointer = event.pointerId;
   canvas.setPointerCapture(pointer);
   lastPoint = point(event);
@@ -141,6 +190,23 @@ if (file) {
     showError("No se pudo abrir la imagen. Elige otro PNG/JPG.", true);
     update();
   });
+} else {
+  owner.addEventListener("input", clearReferences);
+  owner.addEventListener("change", loadReferences);
+  document.querySelector("#refresh-references").addEventListener("click", loadReferences);
+  document.querySelector("#record-another").addEventListener("click", () => {
+    saved.hidden = true;
+    form.elements.consent.focus();
+  });
+  if (reference) {
+    reference.addEventListener("change", showReference);
+    referencePicture.addEventListener("error", () => {
+      referencePicture.hidden = true;
+      reference.value = "";
+      refsStatus.textContent = "La referencia ya no está disponible. Vuelve a consultar.";
+      update();
+    });
+  }
 }
 
 clear.addEventListener("click", () => {
@@ -152,11 +218,13 @@ clear.addEventListener("click", () => {
     resetCanvas();
   }
   dismissError();
+  if (saved) saved.hidden = true;
   update();
 });
 form.addEventListener("input", event => {
   if (event.target !== file) {
     dismissError();
+    if (saved) saved.hidden = true;
     update();
   }
 });
@@ -164,24 +232,37 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   if (submit.disabled || busy) return;
   const data = new FormData(form);
-  if (!file) data.set("actor_id", owner.value);
+  if (!file && !actor) data.set("actor_id", owner.value);
   busy = true;
   dismissError();
   controls.disabled = true;
   update();
-  let result;
+  let result, status;
   try {
     const image = mode === "file" ? candidate : await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     if (!image) throw new Error("No image");
-    data.set("image", image, "fixture-input");
+    data.set("image", image, "input.png");
     const response = await fetch(form.action, { method: "POST", body: data, signal: AbortSignal.timeout(12000) });
+    status = response.status;
     result = await response.json();
   } catch {
-    result = { message: "No se pudo validar la imagen. Revisa que el servidor local esté activo e inténtalo de nuevo." };
+    result = { message: file
+      ? "No se pudo validar la imagen. Revisa el servidor local e inténtalo de nuevo."
+      : "No se recibió confirmación. Consulta las referencias locales antes de volver a guardar." };
   } finally {
     busy = false;
     controls.disabled = false;
     update();
+  }
+  if (!file && status === 201 && result.local_saved === true && result.cloud_status === "local_only") {
+    resetCanvas();
+    form.elements.consent.checked = false;
+    update();
+    document.querySelector("#saved-id").textContent = result.id_firma;
+    saved.hidden = false;
+    saved.focus();
+    if (!reference) loadReferences();
+    return;
   }
   showError(result.message || "El fixture no está disponible.", result.error_code === "invalid_image");
 });
