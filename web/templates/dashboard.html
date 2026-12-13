@@ -1,0 +1,166 @@
+{% set report = dashboard %}
+<div class="dashboard">
+  <aside class="notice run-state {{ report.state }}" aria-label="Estado de resultados">
+    {% if report.state == 'fixture' %}
+    <strong>Modo fixture</strong> · Datos de prueba, no resultados científicos.
+    {% elif report.state == 'approved' %}
+    <strong>Resultados científicos aprobados</strong> · Manifiesto vinculado a la confirmación de I2.
+    {% elif report.state == 'invalid' %}
+    <strong>Bundle inválido</strong> · No se muestran cifras.
+    {% else %}
+    <strong>Esperando resultados</strong> · No hay un run autorizado para mostrar.
+    {% endif %}
+  </aside>
+  <header class="dashboard-intro">
+    <p class="eyebrow">Evaluación experimental · verificación 1:1</p>
+    <h1>Resultados del experimento</h1>
+    <p>Compara la similitud base con la regresión logística sobre las mismas consultas, y revisa qué errores comete cada método.</p>
+  </header>
+
+  {% if report.state in ('pending', 'invalid') %}
+  <section class="panel" aria-labelledby="state-title">
+    <h2 id="state-title">{{ 'Resultados pendientes' if report.state == 'pending' else 'Resultados inválidos' }}</h2>
+    <p>{{ report.message }}</p>
+    <p>La comparación aparecerá cuando haya un bundle válido confirmado o un fixture de desarrollo explícito.</p>
+  </section>
+  {% else %}
+  <section class="panel run-summary" aria-labelledby="run-title">
+    <h2 id="run-title">Procedencia y tamaño de evaluación</h2>
+    <dl>
+      <div><dt>Fuente · partición</dt><dd>{{ report.dataset }} · {{ report.partition }}</dd></div>
+      <div><dt>Consultas evaluadas</dt><dd>{{ report.series.baseline.n }} por modelo</dd></div>
+      <div><dt>Clases reales</dt><dd>{{ report.sizes[0] }} imitaciones · {{ report.sizes[1] }} genuinas</dd></div>
+      <div><dt>Run ID</dt><dd><code>{{ report.run_id }}</code></dd></div>
+    </dl>
+    {% if report.state == 'approved' %}
+    <details class="run-trace">
+      <summary>Trazabilidad del run</summary>
+      <dl>
+        <div><dt>Commit analítico</dt><dd><code>{{ report.manifest.source_commit }}</code></dd></div>
+        <div><dt>SHA-256 del manifiesto</dt><dd><code>{{ report.manifest_sha256 }}</code></dd></div>
+        <div><dt>SHA-256 de configuración</dt><dd><code>{{ report.manifest.config_sha256 }}</code></dd></div>
+        <div><dt>SHA-256 de particiones</dt><dd><code>{{ report.manifest.split_sha256 }}</code></dd></div>
+      </dl>
+      <p>Se comprobó la consistencia interna del bundle. La paridad con la verificación operativa y el freeze corresponde a B04.</p>
+    </details>
+    {% else %}
+    <p>Ejemplo matemático artificial. No mide desempeño sobre CEDAR ni sobre capturas del navegador.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="compare-title">
+    <h2 id="compare-title">Comparación B0 y M1</h2>
+    <p>Los porcentajes vienen del artefacto exportado. Las fracciones muestran su numerador y denominador; las barras comparten una escala de 0 a 100 %.</p>
+    <div class="table-region" tabindex="0" role="region" aria-label="Comparación de métricas">
+      <table id="metric-comparison" class="result-table">
+        <caption>Calidad de clasificación y tasas de error</caption>
+        <thead><tr><th scope="col">Métrica</th>{% for model in report.series.values() %}
+          <th scope="col"><strong>{{ model.label }}</strong> · {{ model.title }}</th>
+        {% endfor %}</tr></thead>
+        <tbody>
+          {% for key, label in report.groups %}
+          <tr{% if key == 'far' %} class="error-group"{% endif %}>
+            <th scope="row">{{ label }}{% if key == 'far' %}<small>Imitaciones aceptadas</small>{% elif key == 'frr' %}<small>Genuinas rechazadas</small>{% endif %}</th>
+            {% for model in report.series.values() %}
+            {% set value = model['values'][key] %}
+            <td>
+              {% if value.exact is none %}
+              <strong>No definida</strong>
+              {% else %}
+              <data value="{{ value.exact }}">{{ value.display }} %</data>
+              <svg class="metric-bar {{ model.label|lower }}" aria-hidden="true" viewBox="0 0 100 5" preserveAspectRatio="none">
+                <rect width="100" height="5" class="bar-track"/><rect width="{{ value.width }}" height="5"/>
+              </svg>
+              {% endif %}
+              <small>{{ value.numerator }} / {{ value.denominator }}</small>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row">Umbral fijado</th>
+          {% for model in report.series.values() %}<td><data value="{{ model.threshold }}">{{ model.threshold }}</data></td>{% endfor %}
+        </tr></tfoot>
+      </table>
+    </div>
+    <p class="interpretation"><strong>Cómo leerla:</strong> FAR y FRR se interpretan juntas: aceptar menos consultas puede reducir falsas aceptaciones y aumentar falsos rechazos. No se selecciona el modelo a partir de la prueba.</p>
+    {% if report.series.baseline.threshold > 1 or report.series.logistic.threshold > 1 %}
+    <p>Un umbral superior a 1 implica rechazo de todas las consultas con puntuación en la escala 0–1.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="matrix-title">
+    <h2 id="matrix-title">Matriz de confusión por modelo</h2>
+    <p>Las filas son clases reales y las columnas son predicciones. Los recuentos fuera de la diagonal son errores.</p>
+    <div class="result-pair">
+      {% for model in report.series.values() %}
+      <table class="result-table matrix-table">
+        <caption>{{ model.label }} · {{ model.title }}</caption>
+        <thead><tr><th scope="col">Real ↓ / Predicha →</th><th scope="col">Falsa</th><th scope="col">Genuina</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Falsa</th><td>{{ model.matrix[0][0] }}</td><td class="matrix-error">{{ model.matrix[0][1] }}</td></tr>
+          <tr><th scope="row">Genuina</th><td class="matrix-error">{{ model.matrix[1][0] }}</td><td>{{ model.matrix[1][1] }}</td></tr>
+        </tbody>
+      </table>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="roc-title">
+    <h2 id="roc-title">Curvas ROC y AUC</h2>
+    {% if report.series.baseline.points or report.series.logistic.points %}
+    <p>La ROC muestra el intercambio entre detección de genuinas y falsas aceptaciones al variar el umbral. AUC resume la separación, no el desempeño en el umbral operativo.</p>
+    <figure class="roc-figure">
+      <svg id="roc-chart" role="img" aria-labelledby="roc-svg-title roc-svg-desc" viewBox="0 0 470 280">
+        <title id="roc-svg-title">Curvas ROC de B0 y M1</title>
+        <desc id="roc-svg-desc">FPR en el eje horizontal, TPR en el vertical. B0 trazo continuo y M1 discontinuo. Tabla de puntos disponible debajo.</desc>
+        {% for tick in range(3) %}{% set x = 48 + 200 * tick %}{% set y = 230 - 100 * tick %}
+        <path class="roc-grid" d="M{{ x }} 30V230 M48 {{ y }}H448"/>
+        <text x="{{ x }}" y="249" text-anchor="middle">{{ tick / 2 }}</text>
+        <text x="40" y="{{ y + 4 }}" text-anchor="end">{{ tick / 2 }}</text>
+        {% endfor %}
+        <path class="roc-reference" d="M48 230L448 30"/>
+        <path class="roc-axis" d="M48 30V230H448"/>
+        <text x="248" y="272" text-anchor="middle">FPR · tasa de falsas aceptaciones</text>
+        <text x="15" y="130" text-anchor="middle" transform="rotate(-90 15 130)">TPR · tasa de genuinas aceptadas</text>
+        {% for model in report.series.values() %}{% if model.points %}
+        <polyline class="roc-line {{ model.label|lower }}" points="{{ model.points }}"/>
+        {% endif %}{% endfor %}
+      </svg>
+      <figcaption>La diagonal fina indica ausencia de discriminación.</figcaption>
+    </figure>
+    {% else %}
+    <p>{{ 'ROC no disponible: el fixture no contiene puntuaciones ni curvas exportadas.' if report.state == 'fixture' else 'ROC no definida para los datos exportados.' }}</p>
+    {% endif %}
+    <ul class="roc-legend">
+      {% for model in report.series.values() %}
+      <li><span class="legend-mark {{ model.label|lower }}" aria-hidden="true"></span>
+        <strong>{{ model.label }}</strong> · AUC:
+        {% if model.auc is none %}No definida{% else %}<data value="{{ model.auc }}">{{ model.auc }}</data>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if report.series.baseline.points or report.series.logistic.points %}
+    <details><summary>Consultar los puntos ROC en tablas</summary>
+      <div class="result-pair">
+        {% for model in report.series.values() %}{% if model.roc %}
+        <table class="result-table">
+          <caption>Puntos ROC de {{ model.label }}</caption>
+          <thead><tr><th scope="col">FPR</th><th scope="col">TPR</th><th scope="col">Umbral</th></tr></thead>
+          <tbody>{% for fpr, tpr, threshold in model.roc %}
+            <tr><td>{{ fpr }}</td><td>{{ tpr }}</td><td>{{ 'No finito' if threshold is none else threshold }}</td></tr>
+          {% endfor %}</tbody>
+        </table>
+        {% endif %}{% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="panel" aria-labelledby="method-title">
+    <h2 id="method-title">Metodología y límites</h2>
+    <p>El protocolo CRISP-ML(Q) separa CEDAR por titular. Cada candidata se compara con cinco referencias genuinas; el umbral se fija en validación antes de evaluar la partición de prueba.</p>
+    <p>Los resultados son del experimento, no una certificación de autenticidad. Las capturas de Canvas no forman parte de esta evaluación. Notebook Colab: enlace no disponible.</p>
+  </section>
+</div>

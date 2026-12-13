@@ -25,3 +25,9 @@ Se conserva la decisión de roles y 19 tarjetas. Se añade C08 (bundle y modo de
 
 ## v2.2 · Visión de producto
 D09: cinco pantallas existentes como flujo unificado, Verificar principal, dashboard read-only del run aprobado, estado explícito; contrato C09 concreta salida de motor y catálogo demo autorizado privado. No cambia modelo/split/roles/DAG. Motivo: evitar diseño por ensamblaje tardío. Aprobación operativa P00 y pruebas B01–R01 pendientes. No introducir nuevos módulos de autenticación, almacenamiento o historial.
+
+## B05 · Aplicación de D02 a la demostración
+
+Si Drive Desktop no está disponible, se mantiene el guardado local y se aplica la contingencia prevista: subida manual de una instantánea sintética por una cuenta autorizada, comprobación web y comparación de hashes tras una descarga independiente. No se introduce una API ni se cambia C05/C09. V04 requiere evidencia separada de existencia remota, integridad y acceso docente; el estado operativo se registra únicamente en [B05 #10](https://github.com/KiritoHyrules/signaverify/issues/10).
+
+La contingencia se comprobó para la muestra sintética: la persona operadora confirmó la subida y la descarga desde Drive web; la copia descargada coincidió en estructura y en los cinco SHA-256. La persona operadora confirmó además que un integrante del equipo autorizado abrió los archivos desde su propia cuenta en la carpeta restringida. La evidencia acredita la transferencia manual y el acceso de esa segunda cuenta, no sincronización automática ni acceso docente.
