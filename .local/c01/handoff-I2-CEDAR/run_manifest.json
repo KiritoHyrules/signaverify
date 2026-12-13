@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "run_id": "cedar-20261213-dev",
+  "dataset": "CEDAR",
+  "partition": "train_validation",
+  "stage": "development_before_threshold_calibration",
+  "started_utc": "2026-12-13T05:22:21.944489+00:00",
+  "completed_utc": "2026-12-13T05:25:50.367612+00:00",
+  "source_commit": "d27934204d3717f7c80c07d0ae09d77bd2fae922",
+  "main_sha256": "cc330a41a8472e425ca6ee0a09f7f5bf9cba98ea133e30a7ee98b9bd07872997",
+  "engine_sha256": "eca5fd9dc2bf15adc563e3581654151e55ecb17f280d6f80f7a83355d63f8201",
+  "config_sha256": "fab8876a89f5160610256a6566918fef75a2fc158bb199428a913c18e3cd33a7",
+  "training_manifest_sha256": "20ff71e4348b94ee8f87e8fb09b87f5d434373a44149d004e9ab1a85c4226b86",
+  "split_train_validation_sha256": "0858fe8aea23466ea6ba95e1b7ef40f85dff35bad637e4086cbe52e696cb2898",
+  "split_sha256": "ae27a8822a13cc0b2234e801219fa65036f173a02e4412ece6f1212b43cf3dd0",
+  "split_sha256_source": "I2 report; only the train/validation subset was available to I1",
+  "split_input_recovery": "Reconstructed train/validation subset from A01 and C01; matched I2 SHA-256 byte for byte.",
+  "seed": 42,
+  "image_reads": {
+    "train_validation": 2160,
+    "test": 0
+  },
+  "counts_and_timing": {
+    "train": {
+      "partition": "train",
+      "n_images": 1680,
+      "n_queries": 1505,
+      "n_references": 175,
+      "n_comparisons": 7525,
+      "n_no_evidence": 0,
+      "images_without_descriptor": {
+        "sift": 0,
+        "orb": 0,
+        "brisk": 0
+      },
+      "n_genuine": 665,
+      "n_forged": 840,
+      "elapsed_seconds": 158.83
+    },
+    "validation": {
+      "partition": "validation",
+      "n_images": 480,
+      "n_queries": 430,
+      "n_references": 50,
+      "n_comparisons": 2150,
+      "n_no_evidence": 0,
+      "images_without_descriptor": {
+        "sift": 0,
+        "orb": 0,
+        "brisk": 0
+      },
+      "n_genuine": 190,
+      "n_forged": 240,
+      "elapsed_seconds": 43.21
+    }
+  },
+  "fit_and_export_seconds": 6.02,
+  "total_seconds": 208.43,
+  "versions": {
+    "python": "3.12.10",
+    "opencv": "4.13.0",
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "pillow": "11.3.0",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.10.0",
+    "opencv_threads": 2
+  },
+  "artifact_sha256": {
+    "image_features_train.csv": "a6249d9a9327b297b48b241af6681617df8672d36c1594c553ea2adcf944f61a",
+    "image_features_validation.csv": "d23c58608c150d28eb7fb79ea383060b15368a5ae2f4d9ed175679dc5d78774d",
+    "model_development.json": "5a358355e1b1a74e14918e4d56a1defa0c952b1b64141eec7b92115e90a5548c",
+    "query_features_train.csv": "f84522ee3f0353a095bdfd13ec46344f1188ad71868a2d412547f8a8574444f1",
+    "query_features_validation.csv": "d78cae1cb2351823089b1047de5b1440ae1499fd29ca8b085783545ebbab2536",
+    "scores_train.csv": "f202a1f4bbe8f3721a7faf4baa7190ff0a979f40049ce4d65a3d1b52d1ee953b",
+    "scores_validation.csv": "21a186cbbd8dd3d95630c82edb1ffc9bae0e3cfc736313bcddad1cf7b1e4f622"
+  }
+}

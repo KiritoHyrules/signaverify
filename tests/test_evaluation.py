@@ -137,6 +137,7 @@ class EvaluationTests(unittest.TestCase):
         # Tie on BER (0.25 == 0.25): min FAR picks 0.9
         df_tie_far = pd.DataFrame(
             {
+                "split": ["validation", "validation", "validation", "validation"],
                 "etiqueta": [1, 1, 0, 0],
                 "model_score": [0.9, 0.4, 0.6, 0.2],
             }
@@ -148,6 +149,7 @@ class EvaluationTests(unittest.TestCase):
         # 0.7 achieves BER=0.0, FAR=0.0 (strictly better than 0.8 which has FRR=0.5)
         df_sep = pd.DataFrame(
             {
+                "split": ["validation", "validation", "validation", "validation"],
                 "etiqueta": [1, 1, 0, 0],
                 "model_score": [0.8, 0.7, 0.3, 0.2],
             }
@@ -158,6 +160,7 @@ class EvaluationTests(unittest.TestCase):
         # All scores 0.0 -> returns 1.0 (> 0) so score==0 is rejected
         df_zero = pd.DataFrame(
             {
+                "split": ["validation", "validation"],
                 "etiqueta": [1, 0],
                 "model_score": [0.0, 0.0],
             }
@@ -168,6 +171,7 @@ class EvaluationTests(unittest.TestCase):
         # When negatives outscore positives and max_score=1.0, above_max > 1.0 wins
         df_inverted = pd.DataFrame(
             {
+                "split": ["validation", "validation"],
                 "etiqueta": [1, 0],
                 "model_score": [0.5, 1.0],
             }
@@ -242,6 +246,15 @@ class EvaluationTests(unittest.TestCase):
             main.make_split(df_short, cfg)
 
     def test_choose_threshold_rejects_non_validation_splits(self):
+        df_missing_split = pd.DataFrame(
+            {
+                "etiqueta": [1, 0],
+                "model_score": [0.8, 0.2],
+            }
+        )
+        with self.assertRaises(ValueError):
+            main.choose_threshold(df_missing_split, "model_score", self.base_config)
+
         for bad_split in ("train", "test", "holdout"):
             df_bad = pd.DataFrame(
                 {

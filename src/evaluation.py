@@ -179,14 +179,19 @@ def choose_threshold(scored_df, score_col, config):
     """Calibra el umbral > 0 minimizando BER=(FAR+FRR)/2, luego FAR, luego mayor threshold."""
     if scored_df.empty:
         raise ValueError("scored_df está vacío; no se puede calibrar umbral")
-    if score_col not in scored_df.columns or "etiqueta" not in scored_df.columns:
-        raise ValueError(f"Se requieren columnas '{score_col}' y 'etiqueta' en scored_df")
-    if "split" in scored_df.columns:
-        splits = set(_i2_norm_str(scored_df["split"], "split").unique())
-        if splits != {"validation"}:
-            raise ValueError(
-                f"choose_threshold solo admite partición 'validation'; recibido: {sorted(splits)}"
-            )
+    if (
+        score_col not in scored_df.columns
+        or "etiqueta" not in scored_df.columns
+        or "split" not in scored_df.columns
+    ):
+        raise ValueError(
+            f"Se requieren columnas '{score_col}', 'etiqueta' y 'split' en scored_df"
+        )
+    splits = set(_i2_norm_str(scored_df["split"], "split").unique())
+    if splits != {"validation"}:
+        raise ValueError(
+            f"choose_threshold solo admite partición 'validation'; recibido: {sorted(splits)}"
+        )
 
     policy = config.get(
         "threshold_policy", "min_validation_balanced_error_then_min_far_then_max_threshold"
