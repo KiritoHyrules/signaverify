@@ -17,8 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install web and audit test dependencies
-        run: python -m pip install "Flask>=3.1,<4" "Pillow>=10,<14" "pandas>=2.2,<3"
+      - name: Install CPU test dependencies
+        run: python -m pip install -r requirements.txt
       - run: python ops/check_seed.py
       - run: python ops/build_main.py --check
       - run: python -m unittest discover -s tests -v
