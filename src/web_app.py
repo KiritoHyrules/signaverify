@@ -357,7 +357,7 @@ def _web_results_roc(payload):
             raise ValueError("Invalid ROC row")
         x = _web_results_number(Decimal(row[0]), rate=True)
         y = _web_results_number(Decimal(row[1]), rate=True)
-        threshold = _web_results_number(Decimal(row[2])) if row[2] or index else None
+        threshold = _web_results_number(Decimal(row[2]), rate=True) if row[2] or index else None
         if rows and (x < rows[-1][0] or y < rows[-1][1]):
             raise ValueError("Nonmonotonic ROC ordering")
         rows.append((x, y, threshold))
@@ -366,6 +366,23 @@ def _web_results_roc(payload):
     # SVG coordinates only; consume the ROC points and AUC supplied by I2.
     points = " ".join(f"{48 + x * 400:.3f},{230 - y * 200:.3f}" for x, y, _ in rows)
     return rows, points
+
+
+def _web_results_model_shape(model):
+    expected = [f"{detector}_{component}" for detector in ("sift", "orb", "brisk")
+                for component in ("coverage", "distance", "similarity", "available")]
+    if model["feature_names"] != expected or not isinstance(model["training_manifest_sha256"], str) or not re.fullmatch(
+        r"[a-f0-9]{64}", model["training_manifest_sha256"]
+    ):
+        raise ValueError("Invalid C04 model metadata")
+    for field in ("scaler_mean", "scaler_scale", "coef"):
+        values = model[field]
+        if not isinstance(values, list) or len(values) != len(expected):
+            raise ValueError("Invalid C04 model vector")
+        numeric = [_web_results_number(value) for value in values]
+        if field == "scaler_scale" and any(value <= 0 for value in numeric):
+            raise ValueError("Invalid C04 model scale")
+    _web_results_number(model["intercept"])
 
 
 def _web_dashboard(results_dir, approval):
@@ -414,6 +431,7 @@ def _web_dashboard(results_dir, approval):
             if hashlib.sha256(data[name]).hexdigest() != digests[name]:
                 return invalid
         model = _web_results_json(data["model.json"])
+        _web_results_model_shape(model)
         if any(model[key] != manifest[key] for key in (*model_fields, "schema_version")):
             return invalid
         for key, threshold, roc in (("baseline", "baseline_threshold", "roc_baseline.csv"),

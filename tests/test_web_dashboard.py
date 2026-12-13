@@ -44,7 +44,12 @@ class DashboardTests(unittest.TestCase):
         self.write_json("metrics.json", metrics)
         self.write_json("model.json", {key: manifest[key] for key in
                         ("schema_version", "split_sha256", "source_commit", "config_sha256")}
-                        | dict(baseline_threshold=.5, threshold=.6))
+                        | dict(baseline_threshold=.5, threshold=.6, feature_names=[
+                            f"{descriptor}_{field}"
+                            for descriptor in ("sift", "orb", "brisk")
+                            for field in ("coverage", "distance", "similarity", "available")
+                        ], scaler_mean=[0] * 12, scaler_scale=[1] * 12, coef=[0] * 12,
+                            intercept=0, training_manifest_sha256="5" * 64))
         for name, point in (("roc_baseline.csv", ".5,.5"), ("roc_model.csv", ".25,.75")):
             (self.run / name).write_text(f"fpr,tpr,threshold\n0,0,\n{point},.5\n1,1,0\n", encoding="utf-8")
         manifest["artifact_sha256"] = {name: self.sha(name) for name in
@@ -119,3 +124,30 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Resultados inválidos", page)
         self.assertNotIn(str(self.work), page)
         self.assertNotIn("Datos de prueba, no resultados científicos", page)
+
+    def test_bound_manifest_does_not_approve_invalid_model_or_roc(self):
+        manifest = self.synthetic_contract_bundle()
+        model = json.loads((self.run / "model.json").read_bytes())
+        roc = (self.run / "roc_model.csv").read_bytes()
+        for case in ("valid", "missing coefficients", "out-of-range ROC threshold"):
+            with self.subTest(case=case):
+                payload = model.copy()
+                if case == "missing coefficients":
+                    del payload["coef"]
+                self.write_json("model.json", payload)
+                (self.run / "roc_model.csv").write_bytes(
+                    roc.replace(b",.5", b",1.5") if case == "out-of-range ROC threshold" else roc
+                )
+                for name in ("model.json", "roc_model.csv"):
+                    manifest["artifact_sha256"][name] = self.sha(name)
+                self.write_json("run_manifest.json", manifest)
+                before = {p.name: self.sha(p.name) for p in self.run.iterdir()}
+                page = self.page(approved_results_manifest_sha256=before["run_manifest.json"])
+                self.assertEqual(before, {p.name: self.sha(p.name) for p in self.run.iterdir()})
+                if case == "valid":
+                    self.assertIn("Resultados científicos aprobados", page)
+                    self.assertIn('id="roc-chart"', page)
+                else:
+                    self.assertIn("Resultados inválidos", page)
+                    self.assertNotIn('id="metric-comparison"', page)
+                    self.assertNotIn('id="roc-chart"', page)
