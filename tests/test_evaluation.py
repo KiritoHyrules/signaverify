@@ -241,6 +241,57 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             main.make_split(df_short, cfg)
 
+    def test_choose_threshold_rejects_non_validation_splits(self):
+        for bad_split in ("train", "test", "holdout"):
+            df_bad = pd.DataFrame(
+                {
+                    "split": [bad_split, bad_split],
+                    "etiqueta": [1, 0],
+                    "model_score": [0.8, 0.2],
+                }
+            )
+            with self.assertRaises(ValueError):
+                main.choose_threshold(df_bad, "model_score", self.base_config)
+
+        df_mixed = pd.DataFrame(
+            {
+                "split": ["validation", "test", "validation", "validation"],
+                "etiqueta": [1, 0, 1, 0],
+                "model_score": [0.8, 0.2, 0.7, 0.3],
+            }
+        )
+        with self.assertRaises(ValueError):
+            main.choose_threshold(df_mixed, "model_score", self.base_config)
+
+        df_val = pd.DataFrame(
+            {
+                "split": ["validation", "validation", "validation", "validation"],
+                "etiqueta": [1, 1, 0, 0],
+                "model_score": [0.8, 0.7, 0.3, 0.2],
+            }
+        )
+        self.assertEqual(main.choose_threshold(df_val, "model_score", self.base_config), 0.7)
+
+    def test_choose_threshold_round_trip_precision_parity(self):
+        expected_b0 = 0.22786077876318822
+        expected_m1 = 0.3339021862762233
+        csv_text = (
+            "split,etiqueta,baseline_score,model_score\n"
+            f"validation,1,{repr(expected_b0)},{repr(expected_m1)}\n"
+            "validation,1,0.45,0.65\n"
+            "validation,0,0.15,0.20\n"
+            "validation,0,0.10,0.10\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "scores_val_synth.csv"
+            csv_path.write_text(csv_text, encoding="utf-8")
+            loaded = pd.read_csv(csv_path, float_precision="round_trip")
+
+        b0_thr = main.choose_threshold(loaded, "baseline_score", self.base_config)
+        m1_thr = main.choose_threshold(loaded, "model_score", self.base_config)
+        self.assertEqual(b0_thr, expected_b0)
+        self.assertEqual(m1_thr, expected_m1)
+
 
 if __name__ == "__main__":
     unittest.main()
