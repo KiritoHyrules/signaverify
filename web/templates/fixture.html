@@ -6,6 +6,9 @@
   <title>{{ title }} · SignaVerify</title>
   <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='fixture.css') }}">
+  {% if active == 'dashboard' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  {% endif %}
   {% if active in ('verify', 'capture', 'imitate') %}
   <script src="{{ url_for('static', filename='fixture.js') }}" defer></script>
   {% endif %}
@@ -23,9 +26,11 @@
     </div>
   </header>
   <main id="contenido" class="shell" tabindex="-1">
+    {% if active != 'dashboard' %}
     <aside class="notice" aria-label="Estado del prototipo">
-      <strong>Modo fixture</strong> · Verificación y resultados pendientes. Las capturas experimentales se guardan solo en local.
+      <strong>Modo fixture</strong> · Verificación en modo de prueba. Las capturas experimentales se guardan solo en local.
     </aside>
+    {% endif %}
     {% if active == 'home' %}
     <section class="hero">
       <p class="eyebrow">Prototipo experimental · verificación 1:1</p>
@@ -134,16 +139,9 @@
     <p><a href="{{ url_for('capture' if verify else 'verify') }}">{{ 'Ir a Registrar' if verify else 'Ir a Verificar' }}</a></p>
     {% if imitate %}<p><a href="{{ url_for('capture') }}">Ir a Registrar</a></p>{% endif %}
     {% else %}
-    <h1>Resultados del experimento</h1>
-    <section class="panel">
-      <h2>Resultados pendientes</h2>
-      <p><strong>Datos de prueba, no resultados científicos.</strong> No hay un conjunto aprobado de resultados para mostrar.</p>
-      <p>Cuando esté disponible, esta vista distinguirá la similitud base del modelo evaluado y explicará las métricas y sus límites.</p>
-      <h3>Metodología</h3>
-      <p>El experimento usa CEDAR con separación por titular y referencias genuinas independientes de las candidatas. Los trazos de prueba no forman parte de esa evaluación.</p>
-    </section>
+    {% include 'dashboard.html' %}
     {% endif %}
   </main>
-  <footer><div class="shell">SignaVerify · v0.1 fixture · Prototipo experimental, no acredita autenticidad legal.</div></footer>
+  <footer><div class="shell">SignaVerify · v0.1{% if active != 'dashboard' or dashboard.state != 'approved' %} fixture{% endif %} · Prototipo experimental, no acredita autenticidad legal.</div></footer>
 </body>
 </html>

@@ -54,6 +54,8 @@ MANIFEST_SHA256.txt
 !/docs/contrib/b01/b01-resultados-1280.png
 !/docs/contrib/b02/b02-registrar-1280.png
 !/docs/contrib/b02/b02-imitacion-360.png
+!/docs/contrib/b03/b03-fixture-1280.png
+!/docs/contrib/b03/b03-fixture-360.png
 
 # Entregables ejecutados y material de distribución: revisión privada antes de compartir.
 delivery/
