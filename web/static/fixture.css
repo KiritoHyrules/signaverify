@@ -50,9 +50,11 @@ label { display: block; }
 input:not([type="checkbox"], [type="hidden"]), select { display: block; max-width: 100%; min-height: 44px; margin-block: .45rem; }
 select, input[type="text"], input:not([type]) { width: min(100%, 28rem); border: 1px solid #667b99; border-radius: .4rem; background: white; padding: .4rem .6rem; }
 select { text-overflow: ellipsis; }
-canvas, #preview { display: block; max-width: 100%; border: 1px solid #667b99; border-radius: .45rem; background: white; margin-bottom: 1rem; }
+canvas, #preview, #reference-picture { display: block; max-width: 100%; border: 1px solid #667b99; border-radius: .45rem; background: white; margin-bottom: 1rem; }
 canvas { width: 100%; height: auto; touch-action: none; cursor: crosshair; }
-#preview { max-height: 14rem; object-fit: contain; }
+#preview, #reference-picture { max-height: 14rem; object-fit: contain; }
+.saved { border-left: 4px solid #23704e; background: #edf7f1; color: #16482f; padding: .65rem .85rem; }
+.saved code { overflow-wrap: anywhere; }
 #feedback:not(:empty) { border-left: 4px solid #963a28; background: #fff3ed; color: #632419; padding: .65rem .85rem; }
 #feedback:focus { outline: 3px solid #215ca5; outline-offset: 3px; }
 @media (max-width: 38rem) {
