@@ -305,6 +305,81 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(b0_thr, expected_b0)
         self.assertEqual(m1_thr, expected_m1)
 
+    def test_verify_freeze_bundle_rejects_unapproved_and_altered_hashes(self):
+        import hashlib
+        import json
+
+        def sha_file(path):
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg_p = root / "config.json"
+            split_p = root / "split.csv"
+            main_p = root / "main.py"
+            eng_p = root / "engine.py"
+            eval_p = root / "evaluation.py"
+            manifest_p = root / "images.csv"
+            model_p = root / "model.json"
+            freeze_p = root / "freeze.json"
+
+            cfg_p.write_text('{"seed": 42}\n', encoding="utf-8")
+            split_p.write_text("source,id_firma,id_estudiante,sha256,split,role\n", encoding="utf-8")
+            main_p.write_text("# main snapshot\n", encoding="utf-8")
+            eng_p.write_text("# engine snapshot\n", encoding="utf-8")
+            eval_p.write_text("# evaluation snapshot\n", encoding="utf-8")
+            manifest_p.write_text("id_firma,imagen\n", encoding="utf-8")
+
+            model_obj = {
+                "schema_version": "1.0",
+                "config_sha256": sha_file(cfg_p),
+                "split_sha256": sha_file(split_p),
+                "training_manifest_sha256": sha_file(manifest_p),
+                "source_commit": "abc1234",
+            }
+            model_p.write_text(json.dumps(model_obj), encoding="utf-8")
+
+            base_freeze = {
+                "schema_version": "1.0",
+                "approved": True,
+                "config_sha256": sha_file(cfg_p),
+                "split_sha256": sha_file(split_p),
+                "model_sha256": sha_file(model_p),
+                "main_sha256": sha_file(main_p),
+                "engine_sha256": sha_file(eng_p),
+                "evaluation_sha256": sha_file(eval_p),
+                "training_manifest_sha256": sha_file(manifest_p),
+                "source_commit": "abc1234",
+                "reviewer": "I1",
+                "approved_at_utc": "2026-12-13T20:00:00Z",
+            }
+            freeze_p.write_text(json.dumps(base_freeze), encoding="utf-8")
+
+            # Valid bundle must pass
+            out = main.verify_freeze_bundle(
+                freeze_p, cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p
+            )
+            self.assertTrue(out["approved"])
+
+            # Unapproved freeze must fail
+            unapproved = dict(base_freeze, approved=False)
+            freeze_p.write_text(json.dumps(unapproved), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                main.verify_freeze_bundle(
+                    freeze_p, cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p
+                )
+
+            # Restoring valid freeze, then altering each target file must fail
+            freeze_p.write_text(json.dumps(base_freeze), encoding="utf-8")
+            for target_path in (cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p):
+                orig = target_path.read_bytes()
+                target_path.write_bytes(orig + b"\n# tampered\n")
+                with self.assertRaises(ValueError):
+                    main.verify_freeze_bundle(
+                        freeze_p, cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p
+                    )
+                target_path.write_bytes(orig)
+
 
 if __name__ == "__main__":
     unittest.main()
