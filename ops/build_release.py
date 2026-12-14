@@ -4,10 +4,12 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 
@@ -67,8 +69,15 @@ def build(sha):
     destination.mkdir(exist_ok=True)
     path = destination / f"signaverify-preliminary-{sha[:12]}.zip"
     data = stream.getvalue()
-    with path.open("xb") as output:
-        output.write(data)
+    with tempfile.TemporaryDirectory(dir=destination, prefix=".signaverify-") as temporary:
+        pending = Path(temporary) / "archive.tmp"
+        with pending.open("xb") as output:
+            if output.write(data) != len(data):
+                raise OSError("Incomplete ZIP write.")
+            output.flush()
+            os.fsync(output.fileno())
+        # A same-volume hard link publishes a complete file without replacing a winner.
+        os.link(pending, path)
     return path, hashlib.sha256(data).hexdigest()
 
 
