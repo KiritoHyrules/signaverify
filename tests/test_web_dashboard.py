@@ -16,11 +16,14 @@ class DashboardTests(unittest.TestCase):
         self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.run = self.work / "run"
         self.run.mkdir()
-        self.config = json.loads((ROOT / "contracts/config.json").read_bytes())
+        config_bytes = (ROOT / "contracts/config.json").read_bytes()
+        self.config = json.loads(config_bytes)
+        self.config_sha256 = hashlib.sha256(config_bytes).hexdigest()
+        self.operational_model = self.work / "active.json"
 
     def page(self, **options):
-        app = main.create_app(self.config, self.work / "captures", self.work / "unused-model",
-                              self.run, **options)
+        app = main.create_app(self.config, self.work / "captures", self.operational_model,
+                              self.run, config_sha256=self.config_sha256, **options)
         response = app.test_client().get("/dashboard")
         self.assertEqual(response.status_code, 200)
         return response.get_data(as_text=True)
@@ -40,7 +43,7 @@ class DashboardTests(unittest.TestCase):
         metrics["models"]["baseline"]["roc_auc"] = .5
         metrics["models"]["logistic"]["roc_auc"] = .75
         metrics["models"]["logistic"]["threshold"] = .6
-        manifest = ids | dict(source_commit="2" * 40, config_sha256="3" * 64)
+        manifest = ids | dict(source_commit="2" * 40, config_sha256=self.config_sha256)
         self.write_json("metrics.json", metrics)
         self.write_json("model.json", {key: manifest[key] for key in
                         ("schema_version", "split_sha256", "source_commit", "config_sha256")}
@@ -49,7 +52,11 @@ class DashboardTests(unittest.TestCase):
                             for descriptor in ("sift", "orb", "brisk")
                             for field in ("coverage", "distance", "similarity", "available")
                         ], scaler_mean=[0] * 12, scaler_scale=[1] * 12, coef=[0] * 12,
-                            intercept=0, training_manifest_sha256="5" * 64))
+                             intercept=0, training_manifest_sha256="5" * 64, frozen=True))
+        operational = (self.run / "model.json").read_bytes()
+        self.operational_model.write_bytes(operational)
+        self.operational_model.with_suffix(".json.sha256").write_text(
+            hashlib.sha256(operational).hexdigest(), encoding="ascii")
         for name, point in (("roc_baseline.csv", ".5,.5"), ("roc_model.csv", ".25,.75")):
             (self.run / name).write_text(f"fpr,tpr,threshold\n0,0,\n{point},.5\n1,1,0\n", encoding="utf-8")
         manifest["artifact_sha256"] = {name: self.sha(name) for name in
@@ -100,6 +107,43 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('value="0.6"', page)
         self.assertIn("synthetic-contract-test", page)
         self.assertIn("0.25", page)
+
+    def test_approved_manifest_does_not_mix_with_a_different_operational_model(self):
+        self.synthetic_contract_bundle()
+        self.operational_model.write_bytes(self.operational_model.read_bytes() + b"\n")
+        self.operational_model.with_suffix(".json.sha256").write_text(
+            hashlib.sha256(self.operational_model.read_bytes()).hexdigest(), encoding="ascii")
+        page = self.page(approved_results_manifest_sha256=self.sha("run_manifest.json"))
+        self.assertIn("El modelo operativo no coincide", page)
+        self.assertNotIn('id="metric-comparison"', page)
+
+    def test_confirmed_run_accepts_unchanged_c04_model(self):
+        manifest = self.synthetic_contract_bundle()
+        model = json.loads((self.run / "model.json").read_bytes())
+        del model["frozen"]
+        self.write_json("model.json", model)
+        raw = (self.run / "model.json").read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        self.operational_model.write_bytes(raw)
+        self.operational_model.with_suffix(".json.sha256").write_text(digest, encoding="ascii")
+        manifest["artifact_sha256"]["model.json"] = digest
+        self.write_json("run_manifest.json", manifest)
+        page = self.page(approved_results_manifest_sha256=self.sha("run_manifest.json"))
+        self.assertIn('id="metric-comparison"', page)
+        self.assertEqual(self.operational_model.read_bytes(), raw)
+
+    def test_matching_hashes_cannot_approve_inconsistent_metrics_or_auc(self):
+        for model_key, field, value in (("baseline", "accuracy", .1), ("logistic", "roc_auc", .1)):
+            with self.subTest(field=field):
+                manifest = self.synthetic_contract_bundle()
+                metrics = json.loads((self.run / "metrics.json").read_bytes())
+                metrics["models"][model_key][field] = value
+                self.write_json("metrics.json", metrics)
+                manifest["artifact_sha256"]["metrics.json"] = self.sha("metrics.json")
+                self.write_json("run_manifest.json", manifest)
+                page = self.page(approved_results_manifest_sha256=self.sha("run_manifest.json"))
+                self.assertIn("Resultados inválidos", page)
+                self.assertNotIn('id="metric-comparison"', page)
 
     def test_mixed_run_or_hash_mismatch_hides_all_values(self):
         manifest = self.synthetic_contract_bundle()

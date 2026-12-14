@@ -1,5 +1,6 @@
 # I3 — CLI único. No activar servidor ni leer datos al importar.
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,21 +11,23 @@ def cli_main(argv=None):
     audit = sub.add_parser("audit", help="auditoría CEDAR (A01 pendiente)")
     audit.add_argument("--dataset-root", required=True, type=Path)
     audit.add_argument("--out", required=True, type=Path)
-    serve = sub.add_parser("serve", help="capturas experimentales locales y verificación sin inferencia")
+    serve = sub.add_parser("serve", help="capturas locales y verificación experimental")
     serve.add_argument("--capture-root", required=True, type=Path, help="directorio privado para Proyecto_Firmas")
-    serve.add_argument("--model", required=True, type=Path, help="ruta reservada; el fixture no lee el modelo")
+    serve.add_argument("--model", required=True, type=Path, help="modelo calibrado con archivo .sha256 contiguo")
+    serve.add_argument("--reference-catalog", type=Path, help="catálogo privado opcional de referencias train autorizadas")
     serve.add_argument("--results", required=True, type=Path, help="directorio de artefactos agregados de un solo run")
     serve.add_argument("--approved-results-manifest-sha256",
                        help="SHA-256 del manifiesto confirmado por I2; no necesario para el fixture")
     args = parser.parse_args(argv)
-    with args.config.open(encoding="utf-8") as f:
-        config = json.load(f)
+    config_bytes = args.config.read_bytes()
+    config = json.loads(config_bytes.decode("utf-8"))
     if args.command == "serve":
         import logging
 
         # Do not print aliases or reference IDs from local API request URLs.
         logging.getLogger("werkzeug").setLevel(logging.WARNING)
         app = create_app(config, args.capture_root, args.model, args.results,
+                         reference_catalog=args.reference_catalog, config_sha256=hashlib.sha256(config_bytes).hexdigest(),
                          approved_results_manifest_sha256=args.approved_results_manifest_sha256)
         app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
         return 0
