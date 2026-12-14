@@ -1,4 +1,4 @@
-# I3: local capture and fixture verification. Model, results and CEDAR remain unopened.
+# I3: local capture, experimental inference and read-only aggregate results.
 import csv
 import hashlib
 import io
@@ -32,7 +32,7 @@ def _web_private_name(value):
     ))
 
 
-def _web_decode_image(payload, formats, max_pixels):
+def _web_decode_image(payload, formats, max_pixels, *, preserve_alpha=False):
     from PIL import Image
 
     try:
@@ -50,7 +50,7 @@ def _web_decode_image(payload, formats, max_pixels):
             low, high = pixels.convert("L").getextrema()
             if low == high or low >= 250:
                 raise ValueError()
-            return pixels
+            return rgba if preserve_alpha else pixels
     except (OSError, ValueError, EOFError, SyntaxError, struct.error, Image.DecompressionBombError) as exc:
         raise ValueError("Invalid capture image") from exc
 
@@ -239,6 +239,27 @@ class _WebCaptureStore:
                 raise OSError("Capture store unavailable")
             return self._reference(capture_id)
 
+    def verification_references(self, required, owner=None):
+        """Return a stable snapshot of distinct, intact consented references."""
+        with self.lock:
+            if not self.ready:
+                raise OSError("Capture store unavailable")
+            groups, seen = {}, set()
+            for capture_id in sorted(self.records, key=int):
+                row = self.records[capture_id]
+                alias = row["id_estudiante"]
+                if owner is not None and alias != owner:
+                    continue
+                group = groups.setdefault(alias, [])
+                key = alias, row["sha256"]
+                if len(group) >= required or key in seen:
+                    continue
+                payload = self._reference(capture_id, alias)
+                if payload is not None:
+                    group.append(payload)
+                    seen.add(key)
+            return groups
+
     def save(self, owner, actor, kind, ref, name, encoded):
         with self.lock:
             if not self.ready:
@@ -303,7 +324,7 @@ def _web_results_number(value, *, rate=False, nullable=False):
     return decimal
 
 
-def _web_results_models(metrics):
+def _web_results_models(metrics, *, scientific=False):
     models = metrics["models"]
     if not isinstance(models, dict) or set(models) != {"baseline", "logistic"}:
         raise ValueError("Expected B0 and M1")
@@ -336,6 +357,8 @@ def _web_results_models(metrics):
             ratio = _web_results_number(source[name], rate=True, nullable=True)
             if den == 0 and ratio is not None:
                 raise ValueError("Undefined metric must be null")
+            if scientific and den and (ratio is None or abs(ratio - Decimal(num) / den) > Decimal("1e-8")):
+                raise ValueError("Metric contradicts confusion counts")
             values[name] = dict(
                 exact=ratio, display=None if ratio is None else f"{ratio * 100:.2f}".replace(".", ","),
                 width=None if ratio is None else f"{ratio * 100:.2f}", numerator=num, denominator=den,
@@ -385,7 +408,7 @@ def _web_results_model_shape(model):
     _web_results_number(model["intercept"])
 
 
-def _web_dashboard(results_dir, approval):
+def _web_dashboard(results_dir, approval, *, operational_model_sha256=None):
     pending = dict(state="pending", message="Configura un directorio con los artefactos agregados de un solo run.")
     invalid = dict(state="invalid", message="No se muestran cifras: verifica el formato y la correspondencia del bundle.")
     names = ("metrics.json", "model.json", "roc_baseline.csv", "roc_model.csv")
@@ -397,8 +420,8 @@ def _web_dashboard(results_dir, approval):
         metrics = _web_results_json(data["metrics.json"])
         if metrics["schema_version"] != "1.0":
             return invalid
-        series, groups, sizes = _web_results_models(metrics)
         identity = (metrics["run_id"], metrics["dataset"], metrics["partition"])
+        series, groups, sizes = _web_results_models(metrics, scientific=identity[1:] == ("CEDAR", "test"))
         result = dict(run_id=identity[0], dataset=identity[1], partition=identity[2],
                       series=series, groups=groups, sizes=sizes)
         if identity == ("FIXTURE_NOT_REAL", "SYNTHETIC_FIXTURE", "fixture"):
@@ -442,11 +465,19 @@ def _web_dashboard(results_dir, approval):
             entry["roc"], entry["points"] = _web_results_roc(data[roc])
             if bool(entry["roc"]) != (entry["auc"] is not None):
                 return invalid
+            if entry["roc"]:
+                # Validate the export, never substitute a recalculated value in the UI.
+                area = sum((x1 - x0) * (y0 + y1) / 2
+                           for (x0, y0, _), (x1, y1, _) in zip(entry["roc"], entry["roc"][1:]))
+                if abs(area - entry["auc"]) > Decimal("1e-8"):
+                    return invalid
         digest = hashlib.sha256(manifest_bytes).hexdigest()
         if approval is None:
             return pending | dict(message="El bundle es consistente. Falta vincular el manifiesto confirmado por I2.")
         if approval != digest:
             return invalid | dict(message="El manifiesto no coincide con el run confirmado. No se muestran cifras.")
+        if operational_model_sha256 != digests["model.json"]:
+            return invalid | dict(message="El modelo operativo no coincide con el run confirmado.")
         return result | dict(state="approved", manifest=manifest, manifest_sha256=digest)
     except FileNotFoundError:
         return pending
@@ -454,8 +485,95 @@ def _web_dashboard(results_dir, approval):
         return invalid
 
 
+def _web_verification_model(path, config, config_sha256):
+    if path is None or config_sha256 is None:
+        return None, None
+    path = Path(path)
+    try:
+        payload = _web_results_artifact(path.parent, path.name)
+        digest = hashlib.sha256(payload).hexdigest()
+        checksum = _web_results_artifact(path.parent, path.name + ".sha256").decode("ascii").split()
+        if not checksum or checksum[0] != digest or checksum[1:] not in ([], [path.name], ["*" + path.name]):
+            raise ValueError("Invalid model checksum")
+        model = _web_results_json(payload)
+        _web_results_model_shape(model)
+        if (model["feature_names"] != _i1_feature_names(config)
+                or model["schema_version"] != config["schema_version"]
+                or model["config_sha256"] != config_sha256
+                or not re.fullmatch(r"[a-f0-9]{64}", config_sha256)
+                or not re.fullmatch(r"[a-f0-9]{64}", model["split_sha256"])
+                or not re.fullmatch(r"[a-f0-9]{40}", model["source_commit"])
+                or type(model.get("frozen", False)) is not bool
+                or any(_web_results_number(model[key]) <= 0 for key in ("threshold", "baseline_threshold"))
+                or any(float(value) <= 0 for value in model["scaler_scale"])):
+            raise ValueError("Incompatible calibrated model")
+        numeric = ("threshold", "baseline_threshold", "intercept")
+        vectors = ("scaler_mean", "scaler_scale", "coef")
+        for key in numeric:
+            model[key] = float(model[key])
+        for key in vectors:
+            model[key] = [float(value) for value in model[key]]
+        from math import isfinite
+        if (not all(isfinite(model[key]) for key in numeric)
+                or not all(isfinite(value) for key in vectors for value in model[key])
+                or any(model[key] <= 0 for key in ("threshold", "baseline_threshold"))):
+            raise ValueError("Model parameters outside runtime precision")
+        return model, digest
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, RecursionError):
+        return None, None
+
+
+def _web_cedar_catalog(path, required):
+    if path is None:
+        return {}
+    path = Path(path)
+    try:
+        _WebCaptureStore._directory(path.parent)
+        data = _web_results_json(_web_results_artifact(path.parent, path.name))
+        owners = data["owners"]
+        if data["schema_version"] != "1.0" or data["source"] != "CEDAR" or not isinstance(owners, list):
+            raise ValueError("Invalid catalog")
+        result, seen = {}, set()
+        for index, row in enumerate(owners, 1):
+            alias, refs = row["owner_id"], row["references"]
+            if not re.fullmatch(r"CEDAR:[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", alias) or alias in seen:
+                raise ValueError("Invalid catalog owner")
+            seen.add(alias)
+            result[f"CEDAR:demo-{index}"] = refs if isinstance(refs, list) and len(refs) == required else []
+        return result
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return {}
+
+
+def _web_cedar_references(root, entries, max_bytes, max_pixels):
+    refs, ids, digests = [], set(), set()
+    try:
+        _WebCaptureStore._directory(root)
+        for row in entries:
+            ref_id, name, digest = (row[key] for key in ("id_firma", "path", "sha256"))
+            parts = name.split("/")
+            if (not isinstance(ref_id, str) or not ref_id or ref_id in ids or digest in digests
+                    or any(part in ("", ".", "..") or part.endswith((" ", ".")) or Path(part).is_reserved()
+                           for part in parts)
+                    or any(char in name for char in ("\\", ":", "\x00"))):
+                return []
+            path = root
+            for part in parts[:-1]:
+                path /= part
+                _WebCaptureStore._directory(path)
+            payload = _WebCaptureStore._read(path / parts[-1], max_bytes)
+            if hashlib.sha256(payload).hexdigest() != digest:
+                return []
+            refs.append(_web_decode_image(payload, ("PNG", "JPEG"), max_pixels, preserve_alpha=True))
+            ids.add(ref_id)
+            digests.add(digest)
+        return refs
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
 def create_app(config, capture_root, model_path, results_dir, *, reference_catalog=None,
-               approved_results_manifest_sha256=None):
+               approved_results_manifest_sha256=None, config_sha256=None):
     from flask import Flask, Response, jsonify, render_template, request
     from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
@@ -478,11 +596,34 @@ def create_app(config, capture_root, model_path, results_dir, *, reference_catal
         ("dashboard", "/dashboard", "Resultados"),
     )
     fixture_owners = {"fixture-demo": required_refs, "fixture-empty": 0}
+    model, model_digest = _web_verification_model(model_path, config, config_sha256)
+    cedar = _web_cedar_catalog(reference_catalog, required_refs)
+    # An explicit pre-freeze model cannot back scientific results. Older C04
+    # models are bound by the external approval and exact model bytes instead.
+    operational_digest = model_digest if model and model.get("frozen") is not False else None
+    model_state = "unavailable" if model is None else (
+        "development" if model.get("frozen") is False else "calibrated"
+    )
+
+    def verification_owners():
+        try:
+            captures = store.verification_references(required_refs)
+        except OSError:
+            captures = {}
+        local = [(f"local:{alias}", f"Captura local {index}", len(refs))
+                 for index, (alias, refs) in enumerate(sorted(captures.items()), 1) if refs]
+        authorized = [(alias, f"CEDAR demo {index}", len(_web_cedar_references(
+            Path(reference_catalog).parent, entries, max_bytes, max_pixels)))
+            for index, (alias, entries) in enumerate(cedar.items(), 1)]
+        return authorized + local
 
     def page(active, title):
-        dashboard = _web_dashboard(results_dir, approved_results_manifest_sha256) if active == "dashboard" else None
+        dashboard = _web_dashboard(results_dir, approved_results_manifest_sha256,
+                                   operational_model_sha256=operational_digest) if active == "dashboard" else None
+        owners = verification_owners() if active in ("home", "verify") else []
         return render_template("fixture.html", active=active, title=title, pages=pages,
-                               required_refs=required_refs, max_bytes=max_bytes, dashboard=dashboard)
+                               required_refs=required_refs, max_bytes=max_bytes, dashboard=dashboard,
+                               owners=owners, cedar_available=bool(cedar), model_state=model_state)
 
     for active, path, title in pages:
         app.add_url_rule(path, active, lambda active=active, title=title: page(active, title))
@@ -498,7 +639,7 @@ def create_app(config, capture_root, model_path, results_dir, *, reference_catal
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        if request.path.startswith("/api/"):
+        if request.path.startswith("/api/") or request.endpoint in ("home", "verify"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -518,7 +659,7 @@ def create_app(config, capture_root, model_path, results_dir, *, reference_catal
         if len(payload) > max_bytes:
             raise RequestEntityTooLarge()
         try:
-            pixels = _web_decode_image(payload, formats, max_pixels)
+            pixels = _web_decode_image(payload, formats, max_pixels, preserve_alpha=not recode)
         except ValueError:
             allowed = "PNG" if len(formats) == 1 else "PNG/JPG"
             return None, error(422, "invalid_image", f"Usa una imagen {allowed} válida, con trazo visible y dentro del límite de píxeles.")
@@ -528,7 +669,7 @@ def create_app(config, capture_root, model_path, results_dir, *, reference_catal
             if data.tell() > max_bytes:
                 raise RequestEntityTooLarge()
             return (data.getvalue(), *pixels.size), None
-        return None, None
+        return pixels, None
 
     @app.before_request
     def upload_origin():
@@ -553,12 +694,47 @@ def create_app(config, capture_root, model_path, results_dir, *, reference_catal
     def verify_fixture():
         if not exact_fields({"owner_id"}, {"owner_id"}) or not request.form["owner_id"]:
             return error(400, "invalid_fields", "Selecciona un titular de prueba.")
-        _, image_error = read_image(("PNG", "JPEG"))
+        candidate, image_error = read_image(("PNG", "JPEG"))
         if image_error:
             return image_error
-        if fixture_owners.get(request.form["owner_id"], 0) < required_refs:
+        owner = request.form["owner_id"]
+        if owner == "fixture-demo":
+            return error(503, "model_unavailable", "Imagen validada en modo fixture: no se emitió una decisión.")
+        local_owner = owner.removeprefix("local:")
+        if owner in cedar:
+            references = _web_cedar_references(Path(reference_catalog).parent, cedar[owner], max_bytes, max_pixels)
+        elif owner not in fixture_owners and _web_alias(local_owner) == local_owner:
+            try:
+                payloads = store.verification_references(required_refs, local_owner).get(local_owner, [])
+                references = [_web_decode_image(payload, ("PNG",), max_pixels) for payload in payloads]
+            except OSError:
+                return storage_unavailable()
+            except ValueError:
+                references = []
+        else:
+            references = []
+        if len(references) != required_refs:
             return error(422, "insufficient_references", f"Se requieren {required_refs} referencias del titular declarado.")
-        return error(503, "model_unavailable", "Imagen validada. Modelo pendiente: no se emitió una decisión.")
+        try:
+            import numpy as np
+
+            query = np.asarray(candidate)
+            refs = [np.asarray(ref) for ref in references]
+            try:
+                preprocess_image(query, config)
+            except ValueError:
+                return error(422, "invalid_image", "No se pudo usar el trazo de la imagen candidata.")
+            try:
+                for ref in refs:
+                    preprocess_image(ref, config)
+            except ValueError:
+                return error(422, "insufficient_references", f"Se requieren {required_refs} referencias utilizables.")
+            if model is None:
+                return error(503, "model_unavailable", "Modelo calibrado ausente o incompatible: no se emitió una decisión.")
+            result = verify_claim(query, refs, model, config)
+        except (ImportError, ArithmeticError, KeyError, ValueError, RuntimeError):
+            return error(503, "model_unavailable", "La inferencia experimental no está disponible.")
+        return jsonify(result | {"status": "experimental"})
 
     def storage_unavailable():
         return error(503, "storage_unavailable", "No se pudo confirmar el guardado local. Revisa el almacenamiento y reinicia antes de reintentar.")
