@@ -568,8 +568,10 @@ def verify_claim(query_array, reference_arrays, model_dict, config):
 # ===== src/evaluation.py =====
 # I2 — implementar según EXPERIMENTO.md; sin ejecución de holdout en seed.
 import hashlib
+import json
 import math
 import random
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -881,6 +883,88 @@ def evaluate_scores(scored_df, score_col, threshold):
         "threshold": thr,
     }
     return metrics_dict, predictions_df, roc_df
+
+
+def _i2_sha256_canonical(path):
+    raw = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def verify_freeze_bundle(
+    freeze_path,
+    config_path,
+    split_path,
+    model_path,
+    main_path,
+    engine_path,
+    evaluation_path,
+    training_manifest_path,
+):
+    """Valida freeze.json (esquema, approved=True y 7 SHA-256 LF canónicos) antes de ejecutar test."""
+    if freeze_path is None:
+        raise ValueError("Falta ruta obligatoria para freeze.json")
+    freeze_file = Path(freeze_path)
+    if not freeze_file.is_file():
+        raise FileNotFoundError(f"Falta freeze.json: {freeze_file}")
+    freeze = json.loads(freeze_file.read_text(encoding="utf-8"))
+    if not isinstance(freeze, dict):
+        raise ValueError("freeze.json debe ser un objeto JSON")
+
+    sha_keys = (
+        "config_sha256",
+        "split_sha256",
+        "model_sha256",
+        "main_sha256",
+        "engine_sha256",
+        "evaluation_sha256",
+        "training_manifest_sha256",
+    )
+    str_keys = ("schema_version", "source_commit", "reviewer", "approved_at_utc")
+    required_keys = set(sha_keys) | set(str_keys) | {"approved"}
+    missing = sorted(required_keys - set(freeze.keys()))
+    if missing:
+        raise ValueError(f"Faltan claves obligatorias en freeze.json: {missing}")
+
+    if not isinstance(freeze.get("approved"), bool) or freeze["approved"] is not True:
+        raise ValueError("Freeze no aprobado (approved != True)")
+
+    for key in str_keys:
+        val = freeze.get(key)
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"Campo obligatorio inválido o vacío en freeze.json: {key}")
+
+    hex_chars = set("0123456789abcdef")
+    for key in sha_keys:
+        val = freeze.get(key)
+        if not isinstance(val, str) or len(val) != 64 or not set(val).issubset(hex_chars):
+            raise ValueError(f"SHA-256 inválido en freeze.json para {key}")
+
+    checks = [
+        ("config_sha256", config_path),
+        ("split_sha256", split_path),
+        ("model_sha256", model_path),
+        ("main_sha256", main_path),
+        ("engine_sha256", engine_path),
+        ("evaluation_sha256", evaluation_path),
+        ("training_manifest_sha256", training_manifest_path),
+    ]
+
+    for key, file_path in checks:
+        if file_path is None:
+            raise ValueError(f"Falta ruta obligatoria para {key}")
+        target = Path(file_path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Falta archivo requerido para {key}: {target}")
+        observed = _i2_sha256_canonical(target)
+        if observed != freeze[key]:
+            raise ValueError(f"Hash alterado para {key}: esperado={freeze[key]}, observado={observed}")
+
+    model_obj = json.loads(Path(model_path).read_text(encoding="utf-8"))
+    for model_key in ("config_sha256", "split_sha256", "training_manifest_sha256", "source_commit"):
+        if model_obj.get(model_key) != freeze[model_key]:
+            raise ValueError(f"Inconsistencia entre model.json y freeze.json en {model_key}")
+
+    return freeze
 
 # ===== src/web_app.py =====
 # I3: local capture, experimental inference and read-only aggregate results.
