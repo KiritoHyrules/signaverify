@@ -78,3 +78,34 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("web/static/fixture.js", result.stderr)
         self.assertFalse(self.output.parent.exists())
+
+    def test_replacement_ref_does_not_change_exact_commit_snapshot(self):
+        first = self.build()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        original = self.output.read_bytes()
+        self.output.unlink()
+
+        (self.root / "main.py").write_bytes(b"replacement payload\n")
+        self.git("add", "main.py")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "-qm", "replacement snapshot")
+        self.git("replace", self.sha, "HEAD")
+
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.output.read_bytes(), original)
+
+    def test_symlink_and_gitlink_runtime_members_are_rejected(self):
+        path = "web/static/fixture.js"
+        link_blob = self.git("rev-parse", f"{self.sha}:README.md").stdout.strip()
+        for mode, obj in (("120000", link_blob), ("160000", self.sha)):
+            with self.subTest(mode=mode):
+                self.git("update-index", "--cacheinfo", f"{mode},{obj},{path}")
+                self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "commit", "-qm", f"runtime member mode {mode}")
+                result = self.build(self.git("rev-parse", "HEAD").stdout.strip())
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr,
+                                 f"Missing or non-regular runtime member: {path}\n")
+                self.assertFalse(self.output.parent.exists())

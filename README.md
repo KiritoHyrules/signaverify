@@ -31,6 +31,8 @@ Si modificas un fragmento, regenera `main.py` con `python ops/build_main.py`; no
 
 ## Analítica y entrega científica
 
-El notebook del repositorio (`notebooks/G4_CRISP_MLQ.ipynb`) y su ejecución final corresponden a I2. La reproducción final usa un freeze aprobado, sin reajustar el modelo ni recalibrar. CEDAR no se incluye ni se declara recolección propia. No se afirma permiso docente ni acceso de terceros sin evidencia.
+El notebook del repositorio (`notebooks/G4_CRISP_MLQ.ipynb`) y su ejecución final corresponden a I2. No ejecutar el test antes del freeze aprobado. La reproducción final usa ese freeze, sin reajustar el modelo ni recalibrar. No guardar imágenes ni outputs sensibles del notebook en Git. CEDAR no se incluye ni se declara recolección propia. Para extraer un ZIP autorizado desde el repositorio, usar `python ops/prepare_archive.py <archivo.zip> <directorio_nuevo>`; comprueba rutas y no sobrescribe.
+
+Antes de la entrega final, consignar metodología de modelado y evaluación, tiempos medidos, limitaciones y estado verificable del permiso y acceso docente. No afirmar permiso ni acceso sin evidencia.
 
 Para contexto de desarrollo, consulta `docs/PRODUCT_BLUEPRINT.md`, `docs/EXPERIMENTO.md` y `docs/COLAB_CRISP_MLQ.md` en el repositorio. El paquete preliminar no incluye notebook ejecutado, resultados científicos, paper ni diapositivas. Los entregables finales se guardan en `delivery/` privado y solo se comparten tras su revisión y autorización.

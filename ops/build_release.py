@@ -23,7 +23,8 @@ INPUTS = {path: path for path in RUNTIME} | {"demo/metrics.json": "tests/fixture
 
 
 def git(*args):
-    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=False)
+    result = subprocess.run(["git", "--no-replace-objects", *args], cwd=ROOT,
+                            capture_output=True, check=False)
     if result.returncode:
         raise ValueError(f"Git {args[0]} failed for the selected source commit.")
     return result.stdout
