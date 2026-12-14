@@ -1,6 +1,7 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import errno
 import hashlib
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -75,6 +76,38 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("already exists", result.stderr)
         self.assertEqual(self.output.read_bytes(), original)
+        self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+
+    def test_existing_package_keeps_collision_diagnostic_when_disk_is_full(self):
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        before = hashlib.sha256(self.output.read_bytes()).hexdigest()
+        main = runpy.run_path(str(self.root / "ops/build_release.py"))["main"]
+        actual_open = Path.open
+        stdout, stderr = StringIO(), StringIO()
+
+        @contextmanager
+        def fail_after_exclusive_open(path, mode="r", *args, **kwargs):
+            with actual_open(path, mode, *args, **kwargs) as stream:
+                if mode == "xb":
+                    stream.write(b"PK\x03\x04")
+                    stream.flush()
+                    raise OSError(errno.ENOSPC, "simulated disk full")
+                yield stream
+
+        with (
+            patch.object(sys, "argv", [str(SCRIPT), "--source-sha", self.sha]),
+            patch.object(Path, "open", fail_after_exclusive_open),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as failure,
+        ):
+            main()
+
+        self.assertEqual(failure.exception.code, 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(), "Package already exists; preserve it before rebuilding.\n")
+        self.assertEqual(hashlib.sha256(self.output.read_bytes()).hexdigest(), before)
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
 
     def test_write_failure_leaves_no_final_zip_or_temporary_files(self):

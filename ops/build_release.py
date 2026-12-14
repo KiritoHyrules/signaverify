@@ -68,6 +68,8 @@ def build(sha):
         raise ValueError("delivery/ must be a local directory, not a link.")
     destination.mkdir(exist_ok=True)
     path = destination / f"signaverify-preliminary-{sha[:12]}.zip"
+    if os.path.lexists(path):
+        raise FileExistsError(path)
     data = stream.getvalue()
     with tempfile.TemporaryDirectory(dir=destination, prefix=".signaverify-") as temporary:
         pending = Path(temporary) / "archive.tmp"
