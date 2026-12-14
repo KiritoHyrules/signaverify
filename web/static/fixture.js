@@ -11,6 +11,7 @@ const reference = document.querySelector("#reference");
 const refsStatus = document.querySelector("#capture-references");
 const referencePicture = document.querySelector("#reference-picture");
 const saved = document.querySelector("#saved");
+const verification = document.querySelector("#verification-result");
 const canvas = document.querySelector("#drawing");
 const pen = canvas.getContext("2d");
 const clear = document.querySelector("#clear");
@@ -30,6 +31,7 @@ let catalogueRevision = 0;
 function dismissError() {
   feedback.textContent = "";
   file?.removeAttribute("aria-invalid");
+  if (verification) verification.hidden = true;
 }
 
 function showError(message, imageInvalid = false) {
@@ -39,20 +41,45 @@ function showError(message, imageInvalid = false) {
 }
 
 function update() {
-  const refsMissing = (referenceState && owner.value !== "fixture-demo") || (reference && !reference.value);
+  const selected = referenceState ? owner.selectedOptions[0] : null;
+  const count = Number(selected?.dataset.count ?? 0);
+  const required = Number(referenceState?.dataset.required ?? 0);
+  const refsMissing = (referenceState && count < required) || (reference && !reference.value);
   const sameActor = actor && actor.value.toLowerCase() === owner.value.toLowerCase();
   const hasCandidate = mode === "file" ? Boolean(candidate) : ink;
   submit.disabled = busy || !hasCandidate || refsMissing || sameActor || !form.checkValidity();
   clear.disabled = busy || (!hasCandidate && !file?.value);
-  const required = referenceState?.dataset.required;
   if (referenceState) {
-    referenceState.textContent = refsMissing
-      ? `0/${required} referencias de fixture. Elige el titular de prueba completo para validar.`
-      : `${required}/${required} referencias de fixture; no son imágenes reales.`;
+    const kind = selected?.hasAttribute("data-fixture") ? " de fixture (simuladas)" : " autorizadas";
+    referenceState.textContent = `${count}/${required} referencias${kind}.`
+      + (refsMissing ? " Elige un titular con suficientes referencias." : "");
   }
   progress.textContent = busy ? (file ? "Validando imagen…" : "Guardando captura…") : submit.disabled
     ? "Completa los campos y aporta un trazo para continuar."
     : (file ? "Imagen lista para validar." : "Trazo listo para guardar.");
+}
+
+function showVerification(result) {
+  document.querySelector("#experimental-decision").textContent = result.decision === 1
+    ? "Aceptada experimentalmente" : "No aceptada experimentalmente";
+  document.querySelector("#baseline-score").textContent = String(result.baseline_score);
+  document.querySelector("#model-score").textContent = String(result.model_score);
+  document.querySelector("#decision-threshold").textContent = String(result.threshold);
+  const warning = document.querySelector("#quality-warning");
+  warning.textContent = result.quality_warning ?? "";
+  warning.hidden = !result.quality_warning;
+  const features = document.querySelector("#feature-values");
+  features.replaceChildren(...Object.entries(result.features).map(([key, value]) => {
+    const row = document.createElement("div");
+    const name = document.createElement("dt");
+    const number = document.createElement("dd");
+    name.textContent = key;
+    number.textContent = String(value);
+    row.append(name, number);
+    return row;
+  }));
+  verification.hidden = false;
+  verification.focus();
 }
 
 function showReference() {
@@ -242,7 +269,8 @@ form.addEventListener("submit", async event => {
     const image = mode === "file" ? candidate : await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     if (!image) throw new Error("No image");
     data.set("image", image, "input.png");
-    const response = await fetch(form.action, { method: "POST", body: data, signal: AbortSignal.timeout(12000) });
+    const response = await fetch(form.action, { method: "POST", body: data,
+      signal: AbortSignal.timeout(file ? 60000 : 12000) });
     status = response.status;
     result = await response.json();
   } catch {
@@ -254,6 +282,10 @@ form.addEventListener("submit", async event => {
     controls.disabled = false;
     update();
   }
+  if (verification && status === 200 && result.status === "experimental") {
+    showVerification(result);
+    return;
+  }
   if (!file && status === 201 && result.local_saved === true && result.cloud_status === "local_only") {
     resetCanvas();
     form.elements.consent.checked = false;
@@ -264,7 +296,7 @@ form.addEventListener("submit", async event => {
     if (!reference) loadReferences();
     return;
   }
-  showError(result.message || "El fixture no está disponible.", result.error_code === "invalid_image");
+  showError(result.message || "La operación no está disponible.", result.error_code === "invalid_image");
 });
 
 resetCanvas();

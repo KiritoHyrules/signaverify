@@ -28,7 +28,14 @@
   <main id="contenido" class="shell" tabindex="-1">
     {% if active != 'dashboard' %}
     <aside class="notice" aria-label="Estado del prototipo">
-      <strong>Modo fixture</strong> · Verificación en modo de prueba. Las capturas experimentales se guardan solo en local.
+      {% if model_state == 'development' %}
+      <strong>Modelo de desarrollo calibrado pre-freeze</strong> · Calibrado en validación; no es evidencia científica de test.
+      {% elif model_state == 'calibrated' %}
+      <strong>Modelo calibrado</strong> · Las decisiones son experimentales.
+      {% else %}
+      <strong>Modo fixture</strong> · No hay un modelo calibrado disponible para emitir decisiones.
+      {% endif %}
+      Las capturas experimentales se guardan solo en local.
     </aside>
     {% endif %}
     {% if active == 'home' %}
@@ -44,8 +51,8 @@
     <section aria-labelledby="availability">
       <h2 id="availability">Disponibilidad</h2>
       <dl class="tiles">
-        <div><dt>Modelo</dt><dd>Pendiente de integración</dd></div>
-        <div><dt>Referencias</dt><dd>Solo titulares de prueba</dd></div>
+        <div><dt>Modelo</dt><dd>{{ 'Calibrado para verificación experimental' if model_state != 'unavailable' else 'No disponible' }}</dd></div>
+        <div><dt>Referencias</dt><dd>{{ 'Titulares de demostración y capturas consentidas' if owners else 'Solo titulares de prueba' }}</dd></div>
         <div><dt>Captura y Drive</dt><dd>Capturas experimentales locales; sincronización no verificada</dd></div>
       </dl>
     </section>
@@ -65,22 +72,30 @@
     {% set verify = active == 'verify' %}
     {% set imitate = active == 'imitate' %}
     <h1>{{ 'Verificar una firma' if verify else 'Captura experimental de imitación' if imitate else 'Registrar una firma experimental' }}</h1>
-    <p>{{ 'El modelo está pendiente. Puedes ensayar el flujo de entrada sin recibir una decisión.' if verify else 'Guarda un trazo experimental consentido en este equipo. No forma parte de CEDAR ni se confirma sincronización.' }}</p>
+    {% if verify %}
+    <p>Compara la candidata con referencias del titular declarado. La decisión experimental no acredita autenticidad legal.</p>
+    {% if not cedar_available %}<p>No hay un catálogo autorizado de referencias CEDAR disponible.</p>{% endif %}
+    {% else %}
+    <p>Guarda un trazo experimental consentido en este equipo. No forma parte de CEDAR ni se confirma sincronización.</p>
+    {% endif %}
     <form class="panel workflow" id="fixture-form"
           action="{{ url_for('verify_fixture' if verify else 'capture_save') }}" method="post"
           enctype="multipart/form-data" data-max-bytes="{{ max_bytes }}" data-required-refs="{{ required_refs }}"
           {% if not verify %}data-references-url="{{ url_for('reference_list') }}"{% endif %}>
       <fieldset id="interaction">
-        <legend class="eyebrow">{{ 'Formulario de prueba' if verify else 'Captura local consentida' }}</legend>
+        <legend class="eyebrow">{{ 'Verificación experimental' if verify else 'Captura local consentida' }}</legend>
         {% if verify %}
         <label for="owner">1. Titular declarado</label>
         <select id="owner" name="owner_id" aria-describedby="reference-state">
-          <option value="fixture-demo">Demo · {{ required_refs }} referencias</option>
-          <option value="fixture-empty">Demo · sin referencias</option>
+          {% for alias, label, count in owners %}
+          <option value="{{ alias }}" data-count="{{ count }}">{{ label }} · {{ count }} referencias</option>
+          {% endfor %}
+          <option value="fixture-demo" data-count="{{ required_refs }}" data-fixture>Fixture · {{ required_refs }} referencias simuladas</option>
+          <option value="fixture-empty" data-count="0" data-fixture>Fixture · sin referencias</option>
         </select>
-        <p id="reference-state" role="status" data-required="{{ required_refs }}">{{ required_refs }}/{{ required_refs }} referencias de fixture; no son imágenes reales.</p>
+        <p id="reference-state" role="status" data-required="{{ required_refs }}">Selecciona un titular para comprobar sus referencias.</p>
         <h2>2. Firma candidata</h2>
-        <p id="image-note">Sube un PNG/JPG (hasta 4 MiB) o dibuja un trazo sintético. No uses firmas reales.</p>
+        <p id="image-note">Sube un PNG/JPG (hasta {{ max_bytes }} bytes) o dibuja en el lienzo. Usa solo muestras autorizadas.</p>
         <div class="actions" id="source-picker" hidden>
           <button type="button" id="use-file" aria-pressed="true">Subir imagen</button>
           <button type="button" id="use-canvas" aria-pressed="false">Dibujar</button>
@@ -123,12 +138,25 @@
         </div>
         <div class="actions">
           <button type="button" id="clear" disabled>{{ 'Limpiar candidata' if verify else 'Limpiar trazo' }}</button>
-          <button type="submit" class="primary" id="submit" disabled>{{ 'Validar candidata de prueba' if verify else 'Guardar muestra' if imitate else 'Guardar firma' }}</button>
+          <button type="submit" class="primary" id="submit" disabled>{{ 'Verificar candidata' if verify else 'Guardar muestra' if imitate else 'Guardar firma' }}</button>
         </div>
       </fieldset>
       <p id="progress" role="status">Completa los campos y aporta un trazo para continuar.</p>
       <div id="feedback" role="alert" tabindex="-1"></div>
-      {% if not verify %}
+      {% if verify %}
+      <section class="saved" id="verification-result" aria-labelledby="result-heading" tabindex="-1" hidden>
+        <h2 id="result-heading">Resultado experimental</h2>
+        <p id="experimental-decision" role="status"></p>
+        <p id="quality-warning" role="status" hidden></p>
+        <dl class="tiles">
+          <div><dt>Similitud base (B0)</dt><dd id="baseline-score"></dd></div>
+          <div><dt>Score del modelo (M1)</dt><dd id="model-score"></dd></div>
+          <div><dt>Umbral operativo (M1)</dt><dd id="decision-threshold"></dd></div>
+        </dl>
+        <p>Los scores no son probabilidades de autenticidad. La decisión corresponde solo al modelo y umbral de este experimento.</p>
+        <details><summary>Ver las 12 características</summary><dl id="feature-values" class="tiles"></dl></details>
+      </section>
+      {% else %}
       <section class="saved" id="saved" aria-label="Resultado de captura" tabindex="-1" hidden>
         <p id="saved-message" role="status">Guardada localmente. ID: <code id="saved-id"></code>. Sin sincronización verificada.</p>
         <button type="button" id="record-another">Registrar otra</button>
@@ -142,6 +170,6 @@
     {% include 'dashboard.html' %}
     {% endif %}
   </main>
-  <footer><div class="shell">SignaVerify · v0.1{% if active != 'dashboard' or dashboard.state != 'approved' %} fixture{% endif %} · Prototipo experimental, no acredita autenticidad legal.</div></footer>
+  <footer><div class="shell">SignaVerify · v0.1{% if (active == 'dashboard' and dashboard.state == 'fixture') or (active != 'dashboard' and model_state == 'unavailable') %} fixture{% endif %} · Prototipo experimental, no acredita autenticidad legal.</div></footer>
 </body>
 </html>

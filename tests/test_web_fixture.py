@@ -135,6 +135,6 @@ class WebFixtureTests(unittest.TestCase):
             capture_output=True,
         )
         self.assertEqual(help_result.returncode, 0, help_result.stderr)
-        for option in (b"--capture-root", b"--model", b"--results"):
+        for option in (b"--capture-root", b"--model", b"--results", b"--reference-catalog"):
             self.assertIn(option, help_result.stdout)
         self.assertEqual(list(self.work.iterdir()), [])
