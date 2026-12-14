@@ -317,12 +317,9 @@ def evaluate_scores(scored_df, score_col, threshold):
     return metrics_dict, predictions_df, roc_df
 
 
-def _i2_sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _i2_sha256_canonical(path):
+    raw = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def verify_freeze_bundle(
@@ -331,11 +328,13 @@ def verify_freeze_bundle(
     split_path,
     model_path,
     main_path,
-    engine_path=None,
-    evaluation_path=None,
-    training_manifest_path=None,
+    engine_path,
+    evaluation_path,
+    training_manifest_path,
 ):
-    """Valida freeze.json (esquema, approved=True y SHA-256 exactos) antes de ejecutar test."""
+    """Valida freeze.json (esquema, approved=True y 7 SHA-256 LF canónicos) antes de ejecutar test."""
+    if freeze_path is None:
+        raise ValueError("Falta ruta obligatoria para freeze.json")
     freeze_file = Path(freeze_path)
     if not freeze_file.is_file():
         raise FileNotFoundError(f"Falta freeze.json: {freeze_file}")
@@ -377,19 +376,18 @@ def verify_freeze_bundle(
         ("split_sha256", split_path),
         ("model_sha256", model_path),
         ("main_sha256", main_path),
+        ("engine_sha256", engine_path),
+        ("evaluation_sha256", evaluation_path),
+        ("training_manifest_sha256", training_manifest_path),
     ]
-    if engine_path is not None:
-        checks.append(("engine_sha256", engine_path))
-    if evaluation_path is not None:
-        checks.append(("evaluation_sha256", evaluation_path))
-    if training_manifest_path is not None:
-        checks.append(("training_manifest_sha256", training_manifest_path))
 
     for key, file_path in checks:
+        if file_path is None:
+            raise ValueError(f"Falta ruta obligatoria para {key}")
         target = Path(file_path)
         if not target.is_file():
             raise FileNotFoundError(f"Falta archivo requerido para {key}: {target}")
-        observed = _i2_sha256_file(target)
+        observed = _i2_sha256_canonical(target)
         if observed != freeze[key]:
             raise ValueError(f"Hash alterado para {key}: esperado={freeze[key]}, observado={observed}")
 

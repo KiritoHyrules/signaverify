@@ -310,7 +310,7 @@ class EvaluationTests(unittest.TestCase):
         import json
 
         def sha_file(path):
-            return hashlib.sha256(path.read_bytes()).hexdigest()
+            return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -355,11 +355,31 @@ class EvaluationTests(unittest.TestCase):
             }
             freeze_p.write_text(json.dumps(base_freeze), encoding="utf-8")
 
-            # Valid bundle must pass
+            # Valid bundle must pass (including CRLF vs LF canonical equivalence)
             out = main.verify_freeze_bundle(
                 freeze_p, cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p
             )
             self.assertTrue(out["approved"])
+
+            cfg_orig = cfg_p.read_bytes()
+            cfg_p.write_bytes(cfg_orig.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+            out_crlf = main.verify_freeze_bundle(
+                freeze_p, cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p
+            )
+            self.assertTrue(out_crlf["approved"])
+            cfg_p.write_bytes(cfg_orig)
+
+            # Missing/None path for any of the 7 required artifacts must fail
+            base_args = [freeze_p, cfg_p, split_p, model_p, main_p, eng_p, eval_p, manifest_p]
+            for idx in range(1, len(base_args)):
+                args_none = list(base_args)
+                args_none[idx] = None
+                with self.assertRaises(ValueError):
+                    main.verify_freeze_bundle(*args_none)
+                args_missing = list(base_args)
+                args_missing[idx] = root / f"missing_{idx}"
+                with self.assertRaises(FileNotFoundError):
+                    main.verify_freeze_bundle(*args_missing)
 
             # Unapproved freeze must fail
             unapproved = dict(base_freeze, approved=False)
