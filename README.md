@@ -1,27 +1,36 @@
-# SignaVerify — semilla
+# SignaVerify
 
-Destino público: `KiritoHyrules/signaverify`, rama `main`. El código es público; CEDAR, capturas, referencias académicas privadas y artefactos de ejecución se gestionan fuera de Git.
+Proyecto de Analítica de Datos con Python, FIIS-UNI. Verificación experimental offline de firmas manuscritas 1:1: compara una candidata con cinco referencias genuinas del titular declarado. La decisión no acredita autenticidad legal. El repositorio público no distribuye CEDAR, capturas ni artefactos privados.
 
-Proyecto de Analítica de Datos con Python, FIIS-UNI. Verificación experimental offline de firmas mediante similitud y ML. **Este estado es BOOTSTRAP: no hay resultados ni funciones de producción implementadas.** Consulta `00_LEEME_BOOTSTRAP.md`, `docs/CONTINUIDAD_AGENTES.md` y `docs/COLAB_CRISP_MLQ.md`.
+## Arranque del candidato preliminar
 
-## Desarrollo local
-Python 3.12 preferido (semilla probada con Python 3.13 en contenedor, no en sus equipos). Crear venv con `python -m venv .venv`, activar, instalar `python -m pip install -r requirements.txt`, `python -m pip check`. La semilla usa rangos; resolver versiones y fijarlas antes de la entrega. Evitar instalar variantes OpenCV múltiples. `python ops/build_main.py` genera `main.py` desde fragmentos; `python ops/build_main.py --check` verifica paridad. `python ops/check_seed.py`; `python -m unittest discover -s tests -v`.
+Desde el ZIP extraído, con Python 3.12 x86-64 en Windows:
 
-## Analítica
-Abrir `notebooks/G4_CRISP_MLQ.ipynb` en Colab. Es plantilla, falla explícitamente hasta completar implementación. I2 documenta rutas autorizadas, entorno, freeze y Run All. Fases CRISP-ML(Q), objetivos, métricas y fórmulas en `docs/COLAB_CRISP_MLQ.md` y `docs/EXPERIMENTO.md`. CEDAR no se incluye. No ejecutar test antes del freeze. El notebook es principal para resultados, no solo llamada CLI. No almacenar imágenes ni outputs sensibles en Git. Para preparar ZIP autorizado, `python ops/prepare_archive.py <archivo.zip> <directorio_nuevo>`; el script valida rutas y no sobrescribe.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c constraints-windows-py312.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe main.py serve --capture-root ..\signaverify-capturas-demo --model ..\signaverify-modelo-ausente.json --results demo
+```
 
-## Producto (comandos previstos, aún no implementados)
-`python main.py --help` funciona en semilla. Tras completar tarjetas:
-- `python main.py audit --dataset-root <ruta CEDAR> --out <ruta privada>`
-- `python main.py serve --capture-root <carpeta autorizada Drive> --model <model.json> --results <run>`
+Usa un directorio de capturas nuevo y privado y una ruta de modelo que no exista para esta demo. Abre `http://127.0.0.1:5000/`. No expongas el servidor de desarrollo ni compartas el directorio entre procesos escritores. `main.py` funciona sin `src/`; requiere los recursos `web/` y la configuración `contracts/config.json` del paquete.
 
-Abrir localhost en el puerto que anuncie el CLI, debug off. No exponer servidor de desarrollo a Internet. La persistencia cloud debe comprobarse por separado.
+Consulta la [guía de entrega R00](docs/ENTREGA_R00.md) para el guion, la verificación del paquete y los requisitos de aceptación. La demo usa solo fixtures sintéticos. Para el modelo calibrado y los agregados autorizados, sigue la [guía web](web/README.md). La demostración no valida el bundle científico C03 ni confirma sincronización de Drive.
 
-## Entrega
-Se publicará versión reproducible con `main.py` único, README, requirements exacto, config, web assets, notebook ejecutado y resultados permitidos; paper y slides. Datos por medio autorizado. Antes de release actualizar README con pasos realmente verificados, modo de modelado/evaluación, tiempos medidos, limitaciones y acceso docente. No declarar éxito en semilla.
+## Desarrollo desde el repositorio
 
-## Revisión v2.1
-Ver `docs/AUDITORIA_V2_1.md`, `docs/GUIA_ANTIGRAVITY.md` y `prompts/`. Reproducción final Colab carga bundle congelado, no reajusta; C03 debe implementar y comprobar guard. Los PDF de referencia y datos no están en clone por privacidad: distribuir exclusivamente por vía autorizada. `delivery/` es privado.
+El perfil fijado corresponde a Windows x86-64 con Python 3.12; no es un lock de Colab ni de otros sistemas. Evita instalar variantes múltiples de OpenCV.
 
-## Visión de producto (v2.2)
-Antes de implementar leer [Product blueprint](docs/PRODUCT_BLUEPRINT.md), especialmente U01–U05, estados y criterios UX01–UX09. C09 amplía el contrato de demo y presentación. El producto final no está implementado en esta semilla. La aplicación local podrá usar un catálogo privado CEDAR autorizado mediante `--reference-catalog` (opcional, a implementar B04), o capturas consentidas. No confundir demo con benchmark. No se agregan librerías.
+```sh
+python ops/build_main.py --check
+python ops/check_seed.py
+python -m unittest discover -s tests -v
+```
+
+Si modificas un fragmento, regenera `main.py` con `python ops/build_main.py`; no lo edites a mano. `python main.py --help` y `python main.py serve --help` describen la CLI. El comando `audit` aún no está conectado al motor; no equivale a ejecutar `audit_dataset` ni acredita una auditoría de CEDAR.
+
+## Analítica y entrega científica
+
+El notebook del repositorio (`notebooks/G4_CRISP_MLQ.ipynb`) y su ejecución final corresponden a I2. La reproducción final usa un freeze aprobado, sin reajustar el modelo ni recalibrar. CEDAR no se incluye ni se declara recolección propia. No se afirma permiso docente ni acceso de terceros sin evidencia.
+
+Para contexto de desarrollo, consulta `docs/PRODUCT_BLUEPRINT.md`, `docs/EXPERIMENTO.md` y `docs/COLAB_CRISP_MLQ.md` en el repositorio. El paquete preliminar no incluye notebook ejecutado, resultados científicos, paper ni diapositivas. Los entregables finales se guardan en `delivery/` privado y solo se comparten tras su revisión y autorización.
