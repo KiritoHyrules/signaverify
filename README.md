@@ -27,7 +27,11 @@ python ops/check_seed.py
 python -m unittest discover -s tests -v
 ```
 
-Si modificas un fragmento, regenera `main.py` con `python ops/build_main.py`; no lo edites a mano. `python main.py --help` y `python main.py serve --help` describen la CLI. El comando `audit` aún no está conectado al motor; no equivale a ejecutar `audit_dataset` ni acredita una auditoría de CEDAR.
+Si modificas un fragmento, regenera `main.py` con `python ops/build_main.py`; no lo edites a mano. `python main.py --help` y `python main.py serve --help` describen la CLI.
+
+### Auditar un conjunto autorizado
+
+`python main.py audit --dataset-root <carpeta-o-zip-privado> --out <directorio-nuevo>` ejecuta el motor local de inventario sobre datos CEDAR autorizados fuera del paquete. Los datos no viajan en el ZIP. El comando es silencioso en éxito y escribe `images.csv` y `audit.json` solo en el directorio nuevo; nunca sobrescribe uno existente. Código `0` significa integridad `ok`, `1` que completó el informe con hallazgos de calidad y `2` que no pudo validar o publicar el resultado. Este resultado no acredita autenticidad legal ni reemplaza R01. Mantén el informe y el conjunto privados.
 
 ## Analítica y entrega científica
 
